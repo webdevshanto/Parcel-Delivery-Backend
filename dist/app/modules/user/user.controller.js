@@ -14,6 +14,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.UserControllers = void 0;
 const http_status_codes_1 = __importDefault(require("http-status-codes"));
+const AppError_1 = require("../../errorHelpers/AppError");
 const catchAsync_1 = require("../../utils/catchAsync");
 const sendResponse_1 = require("../../utils/sendResponse");
 const user_service_1 = require("./user.service");
@@ -38,10 +39,13 @@ const getAllUsers = (0, catchAsync_1.catchAsync)((req, res) => __awaiter(void 0,
     });
 }));
 const updateUser = (0, catchAsync_1.catchAsync)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const userId = req.params.id;
+    const { id } = req.params;
+    if (Array.isArray(id)) {
+        throw new AppError_1.AppError(http_status_codes_1.default.BAD_REQUEST, "Invalid user ID");
+    }
     const verifiedToken = req.user;
     const payload = req.body;
-    const user = yield user_service_1.UserServices.updateUser(userId, payload, verifiedToken);
+    const user = yield user_service_1.UserServices.updateUser(id, payload, verifiedToken);
     (0, sendResponse_1.sendResponse)(res, {
         success: true,
         statusCode: http_status_codes_1.default.CREATED,
