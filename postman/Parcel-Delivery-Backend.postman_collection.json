@@ -1,0 +1,399 @@
+{
+  "info": {
+    "_postman_id": "d0de8528-3b37-4f3d-b8fa-5a719bcaf82b",
+    "name": "Parcel Delivery API - Local Test Guide",
+    "description": "A beginner-friendly, ordered API walkthrough for a disposable local database.\n\n## Before running\n1. Start MongoDB using a disposable local test database.\n2. Start the API with `pnpm dev`.\n3. Select the `Parcel Delivery Backend - Local` environment.\n4. Open Collection Runner and run requests in order.\n\nThe sender email and password are fixed in the Register/Login request bodies. Register the account once; on later runs, skip Register and start at Login. Do not point this collection at production data. The API currently expects the raw access token in the `Authorization` header (no `Bearer` prefix).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 - Server health",
+      "description": "Run these first. Liveness checks that the API process responds; readiness also checks the MongoDB connection. Both requests should pass before continuing.",
+      "item": [
+        {
+          "name": "01 - Check server is running",
+          "description": "GET /live. Expected: HTTP 200 and `status: alive`. This check does not require MongoDB.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/live"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Server is alive', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('alive');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 - Check database is ready",
+          "description": "GET /ready. Expected: HTTP 200 and `database: connected`. If this fails, check MongoDB and DB_URL in your local .env file.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/ready"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Database is ready', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().database).to.eql('connected');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 - Sender account and parcel journey",
+      "description": "Run these requests from top to bottom. The collection saves the new sender ID, access/refresh tokens, and parcel tracking ID automatically.",
+      "item": [
+        {
+          "name": "01 - Register a new sender",
+          "description": "Creates the fixed test sender account. Run once per database; on later runs this email already exists, so skip this request and start from Login.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sender registered', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data).to.have.property('_id');",
+                  "  pm.environment.set('senderId', body.data._id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Test Sender\",\n  \"email\": \"sender@example.test\",\n  \"password\": \"Postman@1234\",\n  \"phone\": \"01712345678\",\n  \"address\": \"Dhaka\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/user/register"
+          }
+        },
+        {
+          "name": "02 - Login and save tokens",
+          "description": "Logs in with the account created above. Saves accessToken and refreshToken for later protected requests.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sender login returns tokens', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.accessToken).to.be.a('string');",
+                  "  pm.expect(body.data.refreshToken).to.be.a('string');",
+                  "  pm.environment.set('accessToken', body.data.accessToken);",
+                  "  pm.environment.set('refreshToken', body.data.refreshToken);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"sender@example.test\",\n  \"password\": \"Postman@1234\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "03 - Read my profile",
+          "description": "Calls the protected profile endpoint using the saved access token. Expected: HTTP 201 with a successful response.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/user/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Current profile is returned', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.json().success).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 - Update my profile",
+          "description": "Changes the test sender's display name. Uses the sender ID and access token saved by earlier requests.",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Sender Updated\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/user/{{senderId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sender profile updated', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 - Create a test parcel",
+          "description": "Creates a parcel for the test sender. A future delivery date is generated automatically; the response tracking ID is saved as `trackingId`.",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('expectedDeliveryDate', new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Parcel created and tracking ID saved', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.success).to.eql(true);",
+                  "  pm.expect(body.data.trackingId).to.be.a('string');",
+                  "  pm.environment.set('trackingId', body.data.trackingId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sender\": \"{{senderId}}\",\n  \"receiver\": {\n    \"name\": \"Postman Receiver\",\n    \"phone\": \"01812345678\",\n    \"address\": \"Chattogram\",\n    \"email\": \"receiver@example.test\"\n  },\n  \"packageDetails\": {\n    \"type\": \"DOCUMENT\",\n    \"weight\": 0.5,\n    \"description\": \"Postman test parcel\"\n  },\n  \"fee\": 100,\n  \"expectedDeliveryDate\": \"{{expectedDeliveryDate}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/parcel/create"
+          }
+        },
+        {
+          "name": "06 - List my parcels",
+          "description": "Lists parcels visible to the signed-in sender. Expected: HTTP 200 and an array in `data`.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/parcel"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sender parcel list returned', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 - Cancel the test parcel",
+          "description": "Cancels the parcel created above and updates receiver details. Run before any delivery/status changes; senders can cancel only while status is REQUESTED.",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"receiver\": {\n    \"name\": \"Postman Receiver Updated\"\n  },\n  \"currentStatus\": \"CANCELLED\",\n  \"note\": \"Cancelled by Postman test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/parcel/{{trackingId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Requested parcel cancelled', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().success).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 - Refresh access token",
+          "description": "Requests a new access token using the saved refresh token. Run before logout; Postman sends the refresh token as a cookie.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "refreshToken={{refreshToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/refresh-token"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Access token refreshed', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.accessToken).to.be.a('string');",
+                  "  pm.environment.set('accessToken', body.data.accessToken);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 - Logout and clear saved tokens",
+          "description": "Logs out and removes the saved access/refresh tokens from the selected Postman environment. Run this last.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "accessToken={{accessToken}}; refreshToken={{refreshToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Logout succeeds', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.environment.unset('accessToken');",
+                  "pm.environment.unset('refreshToken');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": []
+}

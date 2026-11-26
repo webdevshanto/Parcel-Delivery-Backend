@@ -2,6 +2,7 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { Request, Response } from "express";
 import expressSession from "express-session";
+import mongoose from "mongoose";
 import passport from "passport";
 import { envVars } from "./app/config/env";
 import "./app/config/passport";
@@ -30,6 +31,22 @@ app.use(
     credentials: true,
   })
 );
+
+app.get("/live", (_req, res) => {
+  res.status(200).json({ status: "alive" });
+});
+
+const readinessCheck = (_req: Request, res: Response) => {
+  const databaseConnected = mongoose.connection.readyState === 1;
+
+  res.status(databaseConnected ? 200 : 503).json({
+    status: databaseConnected ? "ok" : "unavailable",
+    database: databaseConnected ? "connected" : "disconnected",
+  });
+};
+
+app.get("/ready", readinessCheck);
+app.get("/health", readinessCheck);
 
 app.use("/api/v1", router);
 

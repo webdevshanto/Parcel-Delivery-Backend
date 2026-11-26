@@ -19,34 +19,28 @@ const env_1 = require("../config/env");
 const user_model_1 = require("../modules/user/user.model");
 const user_interface_1 = require("../modules/user/user.interface");
 const seedSuperAdmin = () => __awaiter(void 0, void 0, void 0, function* () {
-    try {
-        const isSuperAdminExist = yield user_model_1.User.findOne({
-            email: env_1.envVars.SUPER_ADMIN_EMAIL,
-        });
-        if (isSuperAdminExist) {
-            console.log("Super Admin Already Exists!");
-            return;
-        }
-        console.log("Trying to create Super Admin...");
-        const hashedPassword = yield bcryptjs_1.default.hash(env_1.envVars.SUPER_ADMIN_PASSWORD, Number(env_1.envVars.BCRYPT_SALT_ROUND));
-        const authProvider = {
-            provider: "credentials",
-            providerId: env_1.envVars.SUPER_ADMIN_EMAIL,
-        };
-        const payload = {
-            name: "Super admin",
-            role: user_interface_1.Role.SUPER_ADMIN,
-            email: env_1.envVars.SUPER_ADMIN_EMAIL,
-            password: hashedPassword,
-            isVerified: true,
-            auths: [authProvider],
-        };
-        const superadmin = yield user_model_1.User.create(payload);
-        console.log("Super Admin Created Successfuly! \n");
-        console.log(superadmin);
+    const isSuperAdminExist = yield user_model_1.User.findOne({
+        email: env_1.envVars.SUPER_ADMIN_EMAIL,
+    });
+    if (isSuperAdminExist) {
+        console.log("Super Admin Already Exists!");
+        return;
     }
-    catch (error) {
-        console.log(error);
-    }
+    console.log("Trying to create Super Admin...");
+    const hashedPassword = yield bcryptjs_1.default.hash(env_1.envVars.SUPER_ADMIN_PASSWORD, Number(env_1.envVars.BCRYPT_SALT_ROUND));
+    const authProvider = {
+        provider: "credentials",
+        providerId: env_1.envVars.SUPER_ADMIN_EMAIL,
+    };
+    const payload = {
+        name: "Super admin",
+        role: user_interface_1.Role.SUPER_ADMIN,
+        email: env_1.envVars.SUPER_ADMIN_EMAIL,
+        password: hashedPassword,
+        isVerified: true,
+        auths: [authProvider],
+    };
+    yield user_model_1.User.create(payload);
+    console.log("Super Admin created successfully.");
 });
 exports.seedSuperAdmin = seedSuperAdmin;

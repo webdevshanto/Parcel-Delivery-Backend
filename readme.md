@@ -96,6 +96,29 @@ Follow these steps to set up the project:
 
     This command starts the development server with live reloading, making development easier.
 
+## Health Checks
+
+- `GET /live` reports whether the HTTP process is running.
+- `GET /ready` reports whether MongoDB is connected (`503` when unavailable).
+- `GET /health` remains an alias for the readiness check.
+- Graceful shutdown closes active HTTP connections after a 10-second timeout.
+
+## Tests
+
+Run the automated checks with:
+
+```bash
+pnpm test
+```
+
+The test command builds the TypeScript project and runs the Node.js test suite. Database-dependent lifecycle tests use a mock, and the database-unavailable check targets loopback only; tests do not write to the configured MongoDB instance.
+
+## Postman
+
+Import `postman/Parcel-Delivery-Backend.postman_collection.json` and `postman/Parcel-Delivery-Backend-Local.postman_environment.json` into Postman, select the local environment, and set `baseUrl` to the server URL. Start the API with `pnpm dev`, then run the collection in order. See [Postman quick-start](./postman/README.md) for the step-by-step guide.
+
+The sender workflow registers a fresh user and creates a parcel on every run. Use a disposable local MongoDB database, not production data. Protected requests use the raw access token in the `Authorization` header, without a `Bearer` prefix.
+
 ## Usage Examples & API Documentation
 
 ### POST /user/register

@@ -20,8 +20,7 @@ const validateRequest = (zodSchema) => (req, res, next) => __awaiter(void 0, voi
     }
 });
 exports.validateRequest = validateRequest;
-const validateRequestObject = (schema // Changed to ZodTypeAny
-) => (req, res, next) => __awaiter(void 0, void 0, void 0, function* () {
+const validateRequestObject = (schema) => (req, res, next) => __awaiter(void 0, void 0, void 0, function* () {
     try {
         req.body = yield schema.parseAsync(req.body);
         next();

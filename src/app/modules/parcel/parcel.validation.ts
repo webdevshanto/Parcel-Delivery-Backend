@@ -14,7 +14,7 @@ const objectIdSchema = z.string().refine(
 
 // Status Log Validation
 const statusLogSchema = z.object({
-  status: z.nativeEnum(EStatus),
+  status: z.enum(EStatus),
   updatedBy: objectIdSchema,
   note: z.string().optional(),
   createdAt: z.date().optional(),
@@ -38,13 +38,13 @@ export const baseParcelSchema = z.object({
       .min(5, "Address must be at least 5 characters")
       .max(200, "Address cannot exceed 200 characters"),
     email: z
-      .string({ invalid_type_error: "Email must be string" })
+      .string({ error: "Email must be string" })
       .email({ message: "Invalid email address format." })
       .min(5, { message: "Email must be at least 5 characters long." })
       .max(100, { message: "Email cannot exceed 100 characters." }),
   }),
   packageDetails: z.object({
-    type: z.nativeEnum(EPackageType),
+    type: z.enum(EPackageType),
     weight: z
       .number()
       .positive("Weight must be a positive number")
@@ -58,7 +58,7 @@ export const baseParcelSchema = z.object({
     .number()
     .nonnegative("Fee cannot be negative")
     .max(10000, "Fee cannot exceed 10,000"),
-  currentStatus: z.nativeEnum(EStatus).default(EStatus.REQUESTED),
+  currentStatus: z.enum(EStatus).default(EStatus.REQUESTED),
   statusLog: z.array(statusLogSchema).optional(),
   isBlocked: z.boolean().default(false).optional(),
   expectedDeliveryDate: z
@@ -123,7 +123,7 @@ export const updateParcelSchema = z
 
     packageDetails: z
       .object({
-        type: z.nativeEnum(EPackageType).optional(),
+        type: z.enum(EPackageType).optional(),
         weight: z
           .number()
           .positive("Weight must be positive")
@@ -135,7 +135,7 @@ export const updateParcelSchema = z
       .optional(),
 
     fee: z.number().positive("Fee must be positive").optional(),
-    currentStatus: z.nativeEnum(EStatus).optional(),
+    currentStatus: z.enum(EStatus).optional(),
     note: z.string().max(500, "Note too long").optional(),
     expectedDeliveryDate: z.string().datetime("Invalid date format").optional(),
     actualDeliveryDate: z.string().datetime("Invalid date format").optional(),

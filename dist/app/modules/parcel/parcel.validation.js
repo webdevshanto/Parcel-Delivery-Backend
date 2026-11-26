@@ -15,7 +15,7 @@ const objectIdSchema = zod_1.z.string().refine((value) => {
 });
 // Status Log Validation
 const statusLogSchema = zod_1.z.object({
-    status: zod_1.z.nativeEnum(parcel_interface_1.EStatus),
+    status: zod_1.z.enum(parcel_interface_1.EStatus),
     updatedBy: objectIdSchema,
     note: zod_1.z.string().optional(),
     createdAt: zod_1.z.date().optional(),
@@ -37,13 +37,13 @@ exports.baseParcelSchema = zod_1.z.object({
             .min(5, "Address must be at least 5 characters")
             .max(200, "Address cannot exceed 200 characters"),
         email: zod_1.z
-            .string({ invalid_type_error: "Email must be string" })
+            .string({ error: "Email must be string" })
             .email({ message: "Invalid email address format." })
             .min(5, { message: "Email must be at least 5 characters long." })
             .max(100, { message: "Email cannot exceed 100 characters." }),
     }),
     packageDetails: zod_1.z.object({
-        type: zod_1.z.nativeEnum(parcel_interface_1.EPackageType),
+        type: zod_1.z.enum(parcel_interface_1.EPackageType),
         weight: zod_1.z
             .number()
             .positive("Weight must be a positive number")
@@ -57,7 +57,7 @@ exports.baseParcelSchema = zod_1.z.object({
         .number()
         .nonnegative("Fee cannot be negative")
         .max(10000, "Fee cannot exceed 10,000"),
-    currentStatus: zod_1.z.nativeEnum(parcel_interface_1.EStatus).default(parcel_interface_1.EStatus.REQUESTED),
+    currentStatus: zod_1.z.enum(parcel_interface_1.EStatus).default(parcel_interface_1.EStatus.REQUESTED),
     statusLog: zod_1.z.array(statusLogSchema).optional(),
     isBlocked: zod_1.z.boolean().default(false).optional(),
     expectedDeliveryDate: zod_1.z
@@ -118,7 +118,7 @@ exports.updateParcelSchema = zod_1.z
         .optional(),
     packageDetails: zod_1.z
         .object({
-        type: zod_1.z.nativeEnum(parcel_interface_1.EPackageType).optional(),
+        type: zod_1.z.enum(parcel_interface_1.EPackageType).optional(),
         weight: zod_1.z
             .number()
             .positive("Weight must be positive")
@@ -129,7 +129,7 @@ exports.updateParcelSchema = zod_1.z
         .strict()
         .optional(),
     fee: zod_1.z.number().positive("Fee must be positive").optional(),
-    currentStatus: zod_1.z.nativeEnum(parcel_interface_1.EStatus).optional(),
+    currentStatus: zod_1.z.enum(parcel_interface_1.EStatus).optional(),
     note: zod_1.z.string().max(500, "Note too long").optional(),
     expectedDeliveryDate: zod_1.z.string().datetime("Invalid date format").optional(),
     actualDeliveryDate: zod_1.z.string().datetime("Invalid date format").optional(),

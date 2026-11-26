@@ -7,6 +7,7 @@ const cookie_parser_1 = __importDefault(require("cookie-parser"));
 const cors_1 = __importDefault(require("cors"));
 const express_1 = __importDefault(require("express"));
 const express_session_1 = __importDefault(require("express-session"));
+const mongoose_1 = __importDefault(require("mongoose"));
 const passport_1 = __importDefault(require("passport"));
 const env_1 = require("./app/config/env");
 require("./app/config/passport");
@@ -29,6 +30,18 @@ app.use((0, cors_1.default)({
     origin: env_1.envVars.FRONTEND_URL,
     credentials: true,
 }));
+app.get("/live", (_req, res) => {
+    res.status(200).json({ status: "alive" });
+});
+const readinessCheck = (_req, res) => {
+    const databaseConnected = mongoose_1.default.connection.readyState === 1;
+    res.status(databaseConnected ? 200 : 503).json({
+        status: databaseConnected ? "ok" : "unavailable",
+        database: databaseConnected ? "connected" : "disconnected",
+    });
+};
+app.get("/ready", readinessCheck);
+app.get("/health", readinessCheck);
 app.use("/api/v1", routes_1.router);
 app.get("/", (req, res) => {
     res.status(200).json({
