@@ -3,6 +3,7 @@ import { Server } from "http";
 import { Socket } from "net";
 import mongoose from "mongoose";
 import app from "./app";
+import { connectToDatabase } from "./app/config/database";
 import { envVars } from "./app/config/env";
 import { seedSuperAdmin } from "./app/utils/seedSuperAdmin";
 
@@ -24,7 +25,7 @@ mongoose.connection.on("error", () => {
 });
 
 const startServer = async () => {
-  await mongoose.connect(envVars.DB_URL);
+  await connectToDatabase();
   console.log("Connected to MongoDB database.");
 
   await seedSuperAdmin();

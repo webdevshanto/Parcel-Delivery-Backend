@@ -14,6 +14,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const mongoose_1 = __importDefault(require("mongoose"));
 const app_1 = __importDefault(require("./app"));
+const database_1 = require("./app/config/database");
 const env_1 = require("./app/config/env");
 const seedSuperAdmin_1 = require("./app/utils/seedSuperAdmin");
 const shutdownTimeoutMs = 10000;
@@ -30,7 +31,7 @@ mongoose_1.default.connection.on("error", () => {
     console.error("MongoDB connection error.");
 });
 const startServer = () => __awaiter(void 0, void 0, void 0, function* () {
-    yield mongoose_1.default.connect(env_1.envVars.DB_URL);
+    yield (0, database_1.connectToDatabase)();
     console.log("Connected to MongoDB database.");
     yield (0, seedSuperAdmin_1.seedSuperAdmin)();
     server = app_1.default.listen(env_1.envVars.PORT);
