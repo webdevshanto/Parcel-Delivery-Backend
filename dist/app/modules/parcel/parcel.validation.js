@@ -129,6 +129,7 @@ exports.updateParcelSchema = zod_1.z
         .strict()
         .optional(),
     fee: zod_1.z.number().positive("Fee must be positive").optional(),
+    deliveryMan: objectIdSchema.nullable().optional(),
     currentStatus: zod_1.z.enum(parcel_interface_1.EStatus).optional(),
     note: zod_1.z.string().max(500, "Note too long").optional(),
     expectedDeliveryDate: zod_1.z.string().datetime("Invalid date format").optional(),

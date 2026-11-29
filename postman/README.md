@@ -1,92 +1,73 @@
-# Postman দিয়ে API পরীক্ষা
+# Postman দিয়ে সম্পূর্ণ API পরীক্ষা
 
-এই folder-এ API চালানোর জন্য একটি Postman collection ও একটি local environment আছে। Collection-টি ধাপে ধাপে সাজানো, তাই request-এর নামের নম্বর অনুযায়ী চালান।
+এই folder-এর collection-এ sender registration থেকে parcel delivery confirmation পর্যন্ত request সাজানো আছে। সব request চালাতে **শুধু disposable local/test MongoDB database** ব্যবহার করুন—production database নয়।
 
-## ১. আগে যা লাগবে
+## ১. API চালু করুন
 
-- Node.js ও dependencies ইনস্টল করা
-- MongoDB চালু থাকা
-- `.env`-এ MongoDB-এর **আলাদা local/test database**-এর `DB_URL` দেওয়া
-- Google OAuth না চালালেও `.env`-এ project-এর সব required variable দেওয়া
-
-উদাহরণ:
+`.env`-এ `DB_URL`-কে local test database-এ দিন:
 
 ```env
 DB_URL=mongodb://127.0.0.1:27017/parcel_delivery_test
 PORT=3000
 ```
 
-`.env`-এর secret বা database URL Postman collection-এ রাখবেন না। Production database দিয়ে এই collection চালাবেন না। Collection-এ test sender-এর email ও password Register/Login request-এর body-তে fixed দেওয়া আছে।
+এই project Google OAuth ব্যবহার না করলেও `.env`-এর সব required variable চায়। Collection বা environment-এ database URL, `.env` secret, Super Admin password রাখবেন না।
 
-API চালু করুন:
+MongoDB চালু করে API শুরু করুন:
 
 ```bash
 pnpm dev
 ```
 
-## ২. Postman-এ import করুন
+## ২. Postman-এ import ও প্রস্তুতি
 
-1. Postman খুলে **Import** চাপুন।
-2. `Parcel-Delivery-Backend.postman_collection.json` import করুন।
-3. `Parcel-Delivery-Backend-Local.postman_environment.json` import করুন।
-4. Environment selector থেকে **Parcel Delivery Backend - Local** বেছে নিন।
-5. `baseUrl` আপনার server address/port-এর সঙ্গে মিলিয়ে নিন। Default: `http://localhost:3000`।
+1. `Parcel-Delivery-Backend.postman_collection.json` এবং `Parcel-Delivery-Backend-Local.postman_environment.json` import করুন।
+2. **Parcel Delivery Backend - Local** environment select করুন এবং `baseUrl` আপনার `PORT` অনুযায়ী মিলিয়ে নিন।
+3. Collection-এর **02 - Admin** folder-এ `03 - Login Super Admin` request খুলুন। Body-র placeholder-গুলো স্থানীয় `.env`-এর `SUPER_ADMIN_EMAIL` ও `SUPER_ADMIN_PASSWORD` দিয়ে বদলান। এগুলো environment variable-এ রাখবেন না, collection export/share করার আগে placeholder ফিরিয়ে দিন।
+4. **00 - Server health**-এর দুই request চালান। `/live` ও `/ready` দুটিই সফল না হলে পরের ধাপ নয়।
 
-## ৩. Request চালানোর ক্রম
+## ৩. প্রথমবার পুরো workflow চালানো
 
-### ধাপ ০ — Server health
+Collection Runner-এ collection select করে request order-এ চালান:
 
-Collection-এর **00 - Server health** folder:
+1. **01 - Sender**: sender register/login, profile check, parcel তৈরি এবং sender list-এ parcel verify।
+2. **02 - Admin**: delivery person ও receiver register, Super Admin login, account ID খোঁজা, role দেওয়া, parcel approve ও assign।
+3. **03 - Delivery**: assigned delivery person login করে `PICKED` → `IN_TRANSIT`; receiver login করে parcel দেখে `DELIVERED` confirmation দেয়। শেষে sender list-এ final status যাচাই হয়।
+4. **04 - Additional checks**: sender-এর নিজের role বাড়ানোর চেষ্টা `403` হওয়া যাচাই, আলাদা parcel cancel, refresh token ও logout।
 
-| Request | কী যাচাই করে | প্রত্যাশিত ফল |
-|---|---|---|
-| `01 - Check server is running` | API process সাড়া দিচ্ছে কি না | `200`, `status: alive` |
-| `02 - Check database is ready` | MongoDB connected কি না | `200`, `database: connected` |
+Request body-র test email/password-গুলো fake `example.test` account-এর জন্য নির্দিষ্ট করে দেওয়া আছে; এগুলো `.env` বা Postman variable-এ রাখা হয়নি। Delivery flow-তে receiver account-এর email parcel-এর receiver email-এর সঙ্গে মিলে। Sender, driver ও receiver-এর জন্য একই local test database ব্যবহার করুন।
 
-দ্বিতীয় request ব্যর্থ হলে account বা parcel flow চালাবেন না। MongoDB চালু আছে কি না এবং local `.env`-এর `DB_URL` ঠিক কি না দেখুন।
+## ৪. পরেরবার চালানো
 
-### ধাপ ১ — Sender ও parcel flow
+Register request-গুলো প্রতি email/database-এ একবারই সফল হবে। Account আগে থাকলে Runner-এ এই তিনটি request uncheck/skip করুন:
 
-Collection-এর **01 - Sender account and parcel journey** folder-এ request-গুলো উপর থেকে নিচে চালান:
+- `01 - Register sender (first run only)`
+- `01 - Register delivery person (first run only)`
+- `02 - Register receiver (first run only)`
 
-1. `01 - Register a new sender` — fixed email দিয়ে test sender account তৈরি করে। প্রতি database-এ একবার চালান; account আগে থাকলে এই ধাপ skip করুন।
-2. `02 - Login and save tokens` — login করে access ও refresh token রাখে।
-3. `03 - Read my profile` — token দিয়ে নিজের profile পড়ে।
-4. `04 - Update my profile` — test account-এর নাম বদলায়।
-5. `05 - Create a test parcel` — parcel তৈরি করে tracking ID রাখে।
-6. `06 - List my parcels` — sender-এর parcel list করে।
-7. `07 - Cancel the test parcel` — সদ্য তৈরি `REQUESTED` parcel cancel করে।
-8. `08 - Refresh access token` — refresh token দিয়ে নতুন access token নেয়।
-9. `09 - Logout and clear saved tokens` — শেষে token variables মুছে দেয়।
+প্রতিবার login requests চালালে token ও account ID আবার save হবে। Admin folder-এর “Find ... account ID” requests বিদ্যমান account খুঁজে role-update ধাপের ID variables তৈরি করে।
 
-**Collection Runner** খুলে collection select করুন, request order ঠিক আছে দেখে **Run** চাপুন। আলাদা করে চালালে আগের request-এর environment variables আগে তৈরি থাকতে হবে।
+## ৫. Environment variables
 
-## ৪. Environment variables
+Collection ID, token ও তারিখগুলো স্বয়ংক্রিয়ভাবে environment-এ রাখে:
 
-| Variable | কাজ |
+| Variable | ব্যবহার |
 |---|---|
-| `baseUrl` | API address |
-| `senderId` | Register response থেকে স্বয়ংক্রিয়ভাবে সংরক্ষিত ID |
-| `accessToken` | Login/refresh response থেকে সংরক্ষিত token |
-| `refreshToken` | Login response থেকে সংরক্ষিত refresh token |
-| `trackingId` | Create parcel response থেকে সংরক্ষিত tracking ID |
-| `expectedDeliveryDate` | Parcel create-এর জন্য ভবিষ্যতের তারিখ |
+| `baseUrl` | Local API address |
+| `senderId`, `deliveryManId`, `receiverId` | Test account IDs |
+| `trackingId`, `cancellationTrackingId` | মূল ও cancellation-test parcel |
+| `expectedDeliveryDate` | Parcel তৈরির সময় ভবিষ্যৎ তারিখ |
+| `accessToken`, `refreshToken` | Sender session |
+| `adminAccessToken`, `deliveryAccessToken`, `receiverAccessToken` | Role-specific session |
 
-Token variable-গুলো secret type-এ রাখা হয়েছে। Postman-এ এগুলো share বা export করার আগে পরীক্ষা করুন।
-
-Test email ও password Register/Login request-এর body-তে আছে; এগুলো environment variables নয়। নতুন test account চাইলে দুই request-এর body-তে একই নতুন email/password দিন।
-
-## ৫. Authentication-এর নোট
-
-Protected API-তে `Authorization` header-এ raw access token যায়—বর্তমান middleware `Bearer ` prefix আশা করে না। Collection-এ header আগে থেকেই set করা আছে.
-
-Refresh request refresh token-টি cookie-তে পাঠায়। Google OAuth ও Admin-only request এই basic sender workflow-তে নেই; সেগুলোর জন্য আলাদা test account/configuration লাগবে।
+Token variable-গুলো secret type। Environment export/share করার আগে token মুছে দিন। কোনো email/password environment variable নেই। Protected request-গুলো `Authorization: Bearer <token>` ব্যবহার করে।
 
 ## ৬. সাধারণ সমস্যা
 
-- **Connection refused:** `pnpm dev` চলছে কি না, `baseUrl` এবং `PORT` মিলেছে কি না দেখুন।
-- **Readiness 503:** MongoDB চালু আছে কি না এবং `.env`-এর `DB_URL` যাচাই করুন।
-- **401/403:** Login request সফল হয়েছে কি না এবং `accessToken` environment-এ আছে কি না দেখুন।
-- **Validation error:** Request body-র field, email, Bangladesh phone format, password rules ও delivery date যাচাই করুন।
-- **Duplicate email:** Test sender আগে register করা থাকলে Register request skip করে Login থেকে শুরু করুন। আলাদা account চাইলে Register ও Login—দুই request-এই একই নতুন email/password দিন।
-- **Parcel cancel ব্যর্থ:** Parcel-এর বর্তমান status `REQUESTED` থাকতে হবে।
+- **Connection refused:** `pnpm dev`, `baseUrl` ও `.env`-এর `PORT` পরীক্ষা করুন।
+- **`/ready` 503:** MongoDB চালু আছে এবং `.env`-এর `DB_URL` local test database-এ নির্দেশ করছে কি না দেখুন।
+- **Registration-এ duplicate email:** সংশ্লিষ্ট register request skip করে login চালান।
+- **401:** সঠিক login request চালিয়ে সংশ্লিষ্ট token variable save হয়েছে কি না দেখুন।
+- **403 admin request:** Super Admin login সফল হয়েছে, `adminAccessToken` আছে এবং আগে account lookup চালানো হয়েছে কি না নিশ্চিত করুন।
+- **Parcel assignment/status ব্যর্থ:** Admin approval/assignment-এর পর driver-এর `PICKED`, `IN_TRANSIT` ক্রমে চালান। Sender শুধু `REQUESTED` parcel cancel করতে পারে।
+- **Super Admin login ব্যর্থ:** `.env`-এর credential-এর সঙ্গে request body মিলিয়ে নিন; credentials কখনো collection/environment-এ রেখে share করবেন না।

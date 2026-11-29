@@ -18,7 +18,7 @@ const sendResponse_1 = require("../../utils/sendResponse");
 const http_status_codes_1 = __importDefault(require("http-status-codes"));
 const parcel_service_1 = require("./parcel.service");
 const createParcel = (0, catchAsync_1.catchAsync)((req, res) => __awaiter(void 0, void 0, void 0, function* () {
-    const result = yield parcel_service_1.ParcelServices.createParcelService(req.body);
+    const result = yield parcel_service_1.ParcelServices.createParcelService(req.body, req.user);
     (0, sendResponse_1.sendResponse)(res, {
         success: true,
         statusCode: http_status_codes_1.default.CREATED,

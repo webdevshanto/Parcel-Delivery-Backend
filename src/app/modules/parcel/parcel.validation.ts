@@ -135,6 +135,7 @@ export const updateParcelSchema = z
       .optional(),
 
     fee: z.number().positive("Fee must be positive").optional(),
+    deliveryMan: objectIdSchema.nullable().optional(),
     currentStatus: z.enum(EStatus).optional(),
     note: z.string().max(500, "Note too long").optional(),
     expectedDeliveryDate: z.string().datetime("Invalid date format").optional(),

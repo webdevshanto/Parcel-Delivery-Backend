@@ -3,10 +3,9 @@ import { catchAsync } from "../../utils/catchAsync";
 import { sendResponse } from "../../utils/sendResponse";
 import httpStatus from "http-status-codes";
 import { ParcelServices } from "./parcel.service";
-import { IUser } from "../user/user.interface";
 
 const createParcel = catchAsync(async (req: Request, res: Response) => {
-  const result = await ParcelServices.createParcelService(req.body);
+  const result = await ParcelServices.createParcelService(req.body, req.user);
 
   sendResponse(res, {
     success: true,
@@ -22,7 +21,7 @@ const getAllParcel = catchAsync(async (req: Request, res: Response) => {
 
   const result = await ParcelServices.getAllParcelService(
     query as Record<string, string>,
-    user as Partial<IUser>
+    user
   );
 
   sendResponse(res, {

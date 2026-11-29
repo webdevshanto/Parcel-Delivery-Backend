@@ -21,7 +21,10 @@ const user_model_1 = require("../modules/user/user.model");
 const jwt_1 = require("../utils/jwt");
 const checkAuth = (...authRoles) => (req, res, next) => __awaiter(void 0, void 0, void 0, function* () {
     try {
-        const accessToken = req.cookies.accessToken || req.headers.authorization;
+        const authorization = req.headers.authorization;
+        const accessToken = req.cookies.accessToken ||
+            (authorization === null || authorization === void 0 ? void 0 : authorization.replace(/^Bearer\s+/i, "")) ||
+            authorization;
         if (!accessToken) {
             throw new AppError_1.AppError(403, "No Token Recieved");
         }
@@ -37,10 +40,10 @@ const checkAuth = (...authRoles) => (req, res, next) => __awaiter(void 0, void 0
         if (isUserExist.isDeleted) {
             throw new AppError_1.AppError(http_status_codes_1.default.BAD_REQUEST, "User is deleted");
         }
-        if (!authRoles.includes(verifiedToken.role)) {
+        if (!authRoles.includes(isUserExist.role)) {
             throw new AppError_1.AppError(403, "You are not permitted to view this route!!!");
         }
-        req.user = verifiedToken;
+        req.user = Object.assign(Object.assign({}, verifiedToken), { userId: isUserExist._id.toString(), email: isUserExist.email, role: isUserExist.role });
         next();
     }
     catch (error) {

@@ -2,7 +2,6 @@ import { Schema, model } from "mongoose";
 import { EPackageType, EStatus, IParcel, IStatusLog } from "./parcel.interface";
 import { AppError } from "../../errorHelpers/AppError";
 import httpStatus from "http-status-codes";
-import { User } from "../user/user.model";
 import { generateTrackingId } from "../../utils/generateTrackingId";
 
 const statusLogSchema = new Schema<IStatusLog>({
@@ -20,11 +19,12 @@ const parcelSchema = new Schema<IParcel>(
   {
     trackingId: { type: String, unique: true },
     sender: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    deliveryMan: { type: Schema.Types.ObjectId, ref: "User" },
     receiver: {
       name: { type: String, required: true },
       phone: { type: String, required: true },
       address: { type: String, required: true },
-      email: { type: String, required: true },
+      email: { type: String, required: true, lowercase: true, trim: true },
     },
     packageDetails: {
       type: {
@@ -45,6 +45,7 @@ const parcelSchema = new Schema<IParcel>(
     isBlocked: { type: Boolean, default: false },
     expectedDeliveryDate: { type: Date },
     actualDeliveryDate: { type: Date },
+    receiverConfirmationDate: { type: Date },
   },
   {
     timestamps: true,
@@ -95,16 +96,6 @@ parcelSchema.pre<IParcel>("save", async function (next) {
     }
   }
   next();
-});
-
-// In Parcel model's post-save hook
-parcelSchema.post("save", async function (doc) {
-  // If receiver is a registered user (has userId)
-  if (doc.currentStatus === EStatus.DELIVERED) {
-    await User.findByIdAndUpdate(doc.receiver.email, {
-      $addToSet: { deliveryHistory: doc._id },
-    });
-  }
 });
 
 export const Parcel = model<IParcel>("Parcel", parcelSchema);

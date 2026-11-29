@@ -28,6 +28,8 @@ const userSchema = new Schema<IUser>(
       type: String,
       required: true,
       unique: true,
+      lowercase: true,
+      trim: true,
     },
     password: {
       type: String,
@@ -59,6 +61,7 @@ const userSchema = new Schema<IUser>(
       type: Boolean,
       default: false,
     },
+    deliveryHistory: [{ type: Schema.Types.ObjectId, ref: "Parcel" }],
     auths: [authProviderSchema],
   },
   {
@@ -72,8 +75,8 @@ const userSchema = new Schema<IUser>(
 // Virtual for received parcels
 userSchema.virtual("receivedParcels", {
   ref: "Parcel",
-  localField: "_id",
-  foreignField: "receiver.userId", // Assuming receiver has userId
+  localField: "email",
+  foreignField: "receiver.email",
 });
 
 export const User = model<IUser>("User", userSchema);

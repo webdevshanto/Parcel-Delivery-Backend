@@ -35,6 +35,26 @@ const {
 const { updateParcelSchema } = cjsRequire(
   "../dist/app/modules/parcel/parcel.validation"
 );
+const {
+  loginZodSchema,
+  resetPasswordZodSchema,
+} = cjsRequire("../dist/app/modules/auth/auth.validation");
+const { ParcelServices } = cjsRequire(
+  "../dist/app/modules/parcel/parcel.service"
+);
+const { UserServices } = cjsRequire(
+  "../dist/app/modules/user/user.service"
+);
+const { AuthServices } = cjsRequire(
+  "../dist/app/modules/auth/auth.service"
+);
+const { QueryBuilder } = cjsRequire("../dist/app/utils/QueryBuilder");
+const { Role } = cjsRequire("../dist/app/modules/user/user.interface");
+const { EStatus } = cjsRequire(
+  "../dist/app/modules/parcel/parcel.interface"
+);
+const { AppError } = cjsRequire("../dist/app/errorHelpers/AppError");
+const bcryptjs = cjsRequire("bcryptjs");
 
 const getFreePort = async () => {
   const listener = createServer();
@@ -259,6 +279,410 @@ test("Zod schemas preserve user and parcel validation", () => {
     updateParcelSchema.safeParse({ currentStatus: "INVALID_STATUS" }).success,
     false
   );
+  assert.equal(
+    loginZodSchema.safeParse({
+      email: "sender@example.test",
+      password: "A2b@5678",
+    }).success,
+    true
+  );
+  assert.equal(
+    resetPasswordZodSchema.safeParse({
+      oldPassword: "old",
+      newPassword: "weak",
+    }).success,
+    false
+  );
+});
+
+test("senders can create parcels only for their own account", async (t) => {
+  const senderId = "sender-id";
+  t.mock.method(mongoose.model("User"), "findById", async () => ({
+    _id: { toString: () => senderId },
+    role: Role.SENDER,
+  }));
+  const createParcel = t.mock.method(
+    mongoose.model("Parcel"),
+    "create",
+    async (payload) => payload
+  );
+  const payload = { sender: senderId, receiver: {} };
+
+  await assert.rejects(
+    ParcelServices.createParcelService(payload, {
+      role: Role.SENDER,
+      userId: "another-sender",
+    }),
+    (error) => error instanceof AppError && error.statusCode === 403
+  );
+  assert.equal(createParcel.mock.callCount(), 0);
+
+  const created = await ParcelServices.createParcelService(payload, {
+    role: Role.SENDER,
+    userId: senderId,
+  });
+  assert.equal(created, payload);
+  assert.equal(createParcel.mock.callCount(), 1);
+});
+
+test("user updates enforce ownership and privileged role rules", async (t) => {
+  const targetId = "target-user";
+  const targetUser = { _id: targetId, role: Role.SENDER };
+  t.mock.method(mongoose.model("User"), "findById", async () => targetUser);
+  const updateById = t.mock.method(
+    mongoose.model("User"),
+    "findByIdAndUpdate",
+    async (_id, payload) => ({
+      toObject: () => ({ ...payload, password: "hashed-password" }),
+    })
+  );
+
+  await assert.rejects(
+    UserServices.updateUser(
+      targetId,
+      { name: "Changed" },
+      { userId: "other-user", role: Role.SENDER }
+    ),
+    (error) => error instanceof AppError && error.statusCode === 403
+  );
+  await assert.rejects(
+    UserServices.updateUser(
+      targetId,
+      { isDeleted: false },
+      { userId: targetId, role: Role.SENDER }
+    ),
+    (error) => error instanceof AppError && error.statusCode === 403
+  );
+  targetUser.role = Role.SUPER_ADMIN;
+  await assert.rejects(
+    UserServices.updateUser(
+      targetId,
+      { name: "Changed" },
+      { userId: "admin-id", role: Role.ADMIN }
+    ),
+    (error) => error instanceof AppError && error.statusCode === 403
+  );
+  targetUser.role = Role.SENDER;
+  await assert.rejects(
+    UserServices.updateUser(
+      targetId,
+      { role: Role.SUPER_ADMIN },
+      { userId: "admin-id", role: Role.ADMIN }
+    ),
+    (error) => error instanceof AppError && error.statusCode === 403
+  );
+  assert.equal(updateById.mock.callCount(), 0);
+
+  const updated = await UserServices.updateUser(
+    targetId,
+    { role: Role.ADMIN },
+    { userId: "root-id", role: Role.SUPER_ADMIN }
+  );
+  assert.deepEqual(updated, { role: Role.ADMIN });
+});
+
+test("registration normalizes email and never returns a password hash", async (t) => {
+  t.mock.method(mongoose.model("User"), "findOne", async () => null);
+  t.mock.method(mongoose.model("User"), "create", async (payload) => ({
+    toObject: () => ({ _id: "new-user", ...payload }),
+  }));
+
+  const created = await UserServices.createUserService({
+    name: "Test Sender",
+    email: "  Sender@Example.Test ",
+    password: "Test@1234",
+    role: Role.SENDER,
+    auths: [],
+  });
+
+  assert.equal(created.email, "sender@example.test");
+  assert.equal("password" in created, false);
+});
+
+test("admin parcel status updates write the new status to history", async (t) => {
+  const currentParcel = {
+    currentStatus: EStatus.REQUESTED,
+    sender: { equals: () => false },
+  };
+  t.mock.method(mongoose.model("Parcel"), "findOne", async () => currentParcel);
+  let updateDocument;
+  t.mock.method(mongoose.model("Parcel"), "findOneAndUpdate", (...args) => {
+    const query = {
+      populate() {
+        return query;
+      },
+      lean: async () => ({ currentStatus: EStatus.APPROVED }),
+    };
+    updateDocument = args;
+    return query;
+  });
+
+  await ParcelServices.updateParcelService({
+    user: { userId: "admin-id", role: Role.ADMIN },
+    params: { trkId: "TRK-TEST" },
+    body: { currentStatus: EStatus.APPROVED },
+  });
+
+  assert.equal(updateDocument[1].$set.currentStatus, EStatus.APPROVED);
+  assert.equal(
+    updateDocument[1].$push.statusLog.status,
+    EStatus.APPROVED
+  );
+  assert.ok(
+    mongoose.model("Parcel").schema.path("receiverConfirmationDate")
+  );
+});
+
+test("delivery personnel can only advance parcels assigned to them", async (t) => {
+  const unassignedParcel = {
+    currentStatus: EStatus.APPROVED,
+    sender: { equals: () => false },
+  };
+  t.mock.method(mongoose.model("Parcel"), "findOne", async () => unassignedParcel);
+  let updateDocument;
+  const updateParcel = t.mock.method(
+    mongoose.model("Parcel"),
+    "findOneAndUpdate",
+    (...args) => {
+      updateDocument = args;
+      const query = {
+        populate() {
+          return query;
+        },
+        lean: async () => ({ currentStatus: EStatus.PICKED }),
+      };
+      return query;
+    }
+  );
+
+  await assert.rejects(
+    ParcelServices.updateParcelService({
+      user: { userId: "driver-id", role: Role.DELIVERY_MAN },
+      params: { trkId: "TRK-TEST" },
+      body: { currentStatus: EStatus.PICKED },
+    }),
+    (error) => error instanceof AppError && error.statusCode === 403
+  );
+  assert.equal(updateParcel.mock.callCount(), 0);
+
+  const assignedParcel = {
+    currentStatus: EStatus.APPROVED,
+    deliveryMan: { equals: (id) => id === "driver-id" },
+    sender: { equals: () => false },
+  };
+  unassignedParcel.deliveryMan = assignedParcel.deliveryMan;
+
+  await assert.rejects(
+    ParcelServices.updateParcelService({
+      user: { userId: "driver-id", role: Role.DELIVERY_MAN },
+      params: { trkId: "TRK-TEST" },
+      body: { currentStatus: EStatus.IN_TRANSIT },
+    }),
+    (error) => error instanceof AppError && error.statusCode === 400
+  );
+  assert.equal(updateParcel.mock.callCount(), 0);
+
+  await ParcelServices.updateParcelService({
+    user: { userId: "driver-id", role: Role.DELIVERY_MAN },
+    params: { trkId: "TRK-TEST" },
+    body: { currentStatus: EStatus.PICKED },
+  });
+  assert.equal(updateDocument[1].$set.currentStatus, EStatus.PICKED);
+  assert.equal(updateDocument[1].$push.statusLog.status, EStatus.PICKED);
+});
+
+test("admins cannot skip parcel lifecycle states", async (t) => {
+  t.mock.method(mongoose.model("Parcel"), "findOne", async () => ({
+    currentStatus: EStatus.REQUESTED,
+    sender: { equals: () => false },
+  }));
+  const updateParcel = t.mock.method(
+    mongoose.model("Parcel"),
+    "findOneAndUpdate",
+    async () => null
+  );
+
+  await assert.rejects(
+    ParcelServices.updateParcelService({
+      user: { userId: "admin-id", role: Role.ADMIN },
+      params: { trkId: "TRK-TEST" },
+      body: { currentStatus: EStatus.DELIVERED },
+    }),
+    (error) => error instanceof AppError && error.statusCode === 400
+  );
+  assert.equal(updateParcel.mock.callCount(), 0);
+});
+
+test("admins can approve a parcel and assign an active delivery person", async (t) => {
+  const parcel = {
+    currentStatus: EStatus.REQUESTED,
+    sender: { equals: () => false },
+  };
+  t.mock.method(mongoose.model("Parcel"), "findOne", async () => parcel);
+  t.mock.method(mongoose.model("User"), "findById", async () => ({
+    _id: "driver-id",
+    role: Role.DELIVERY_MAN,
+    isActive: "ACTIVE",
+    isDeleted: false,
+  }));
+  let updateDocument;
+  t.mock.method(mongoose.model("Parcel"), "findOneAndUpdate", (...args) => {
+    updateDocument = args;
+    const query = {
+      populate() {
+        return query;
+      },
+      lean: async () => ({ currentStatus: EStatus.APPROVED }),
+    };
+    return query;
+  });
+
+  await ParcelServices.updateParcelService({
+    user: { userId: "admin-id", role: Role.ADMIN },
+    params: { trkId: "TRK-TEST" },
+    body: {
+      currentStatus: EStatus.APPROVED,
+      deliveryMan: "driver-id",
+    },
+  });
+
+  assert.equal(updateDocument[1].$set.currentStatus, EStatus.APPROVED);
+  assert.equal(updateDocument[1].$set.deliveryMan, "driver-id");
+  assert.equal(updateDocument[1].$push.statusLog.status, EStatus.APPROVED);
+});
+
+test("recipients cannot confirm delivery for another email address", async (t) => {
+  t.mock.method(mongoose.model("Parcel"), "findOne", async () => ({
+    currentStatus: EStatus.IN_TRANSIT,
+    receiver: { email: "someone-else@example.test" },
+    sender: { equals: () => false },
+  }));
+  const updateParcel = t.mock.method(
+    mongoose.model("Parcel"),
+    "findOneAndUpdate",
+    async () => null
+  );
+
+  await assert.rejects(
+    ParcelServices.updateParcelService({
+      user: { userId: "recipient-id", email: "recipient@example.test", role: Role.RECIVER },
+      params: { trkId: "TRK-TEST" },
+      body: { currentStatus: EStatus.DELIVERED },
+    }),
+    (error) => error instanceof AppError && error.statusCode === 403
+  );
+  assert.equal(updateParcel.mock.callCount(), 0);
+});
+
+test("recipient confirmation records delivery and recipient history", async (t) => {
+  const parcel = {
+    _id: "parcel-id",
+    currentStatus: EStatus.IN_TRANSIT,
+    receiver: { email: "recipient@example.test" },
+    sender: { equals: () => false },
+  };
+  t.mock.method(mongoose.model("Parcel"), "findOne", async () => parcel);
+  let updateDocument;
+  t.mock.method(mongoose.model("Parcel"), "findOneAndUpdate", (...args) => {
+    updateDocument = args;
+    const query = {
+      populate() {
+        return query;
+      },
+      lean: async () => ({ currentStatus: EStatus.DELIVERED }),
+    };
+    return query;
+  });
+  let historyUpdate;
+  t.mock.method(
+    mongoose.model("User"),
+    "findOneAndUpdate",
+    async (...args) => {
+      historyUpdate = args;
+    }
+  );
+
+  await ParcelServices.updateParcelService({
+    user: {
+      userId: "recipient-id",
+      email: "recipient@example.test",
+      role: Role.RECIVER,
+    },
+    params: { trkId: "TRK-TEST" },
+    body: { currentStatus: EStatus.DELIVERED },
+  });
+
+  assert.equal(updateDocument[1].$set.currentStatus, EStatus.DELIVERED);
+  assert.ok(updateDocument[1].$set.receiverConfirmationDate instanceof Date);
+  assert.equal(historyUpdate[0].email, "recipient@example.test");
+  assert.equal(historyUpdate[1].$addToSet.deliveryHistory, "parcel-id");
+});
+
+test("query metadata counts documents matching search and filters", async (t) => {
+  const parcelModel = mongoose.model("Parcel");
+  let receivedFilter;
+  t.mock.method(parcelModel, "countDocuments", async (filter) => {
+    receivedFilter = filter;
+    return 3;
+  });
+
+  const queryBuilder = new QueryBuilder(parcelModel.find(), {
+    searchTerm: "receiver@example.com",
+    page: "2",
+    limit: "2",
+  });
+  queryBuilder
+    .search(["receiver.email"])
+    .filter({ sender: "sender-id" })
+    .paginate();
+
+  const meta = await queryBuilder.getMeta();
+  assert.equal(meta.total, 3);
+  assert.equal(meta.totalPage, 2);
+  assert.equal(receivedFilter.sender, "sender-id");
+  assert.equal(
+    receivedFilter.$or[0]["receiver.email"].$regex,
+    "receiver@example.com"
+  );
+});
+
+test("password reset reports missing users and waits for persistence", async (t) => {
+  let userToReturn = null;
+  t.mock.method(
+    mongoose.model("User"),
+    "findById",
+    async () => userToReturn
+  );
+  await assert.rejects(
+    AuthServices.resetPassword("Old@1234", "New@1234", {
+      userId: "missing-user",
+    }),
+    (error) => error instanceof AppError && error.statusCode === 404
+  );
+  userToReturn = { password: undefined };
+  await assert.rejects(
+    AuthServices.resetPassword("Old@1234", "New@1234", {
+      userId: "google-only-user",
+    }),
+    (error) => error instanceof AppError && error.statusCode === 400
+  );
+
+  const currentHash = await bcryptjs.hash("Old@1234", 4);
+  let saved = false;
+  const user = {
+    password: currentHash,
+    async save() {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      saved = true;
+    },
+  };
+  userToReturn = user;
+
+  await AuthServices.resetPassword("Old@1234", "New@5678", {
+    userId: "existing-user",
+  });
+  assert.equal(saved, true);
+  assert.equal(await bcryptjs.compare("New@5678", user.password), true);
 });
 
 test("startup exits if super-admin seeding fails", async () => {

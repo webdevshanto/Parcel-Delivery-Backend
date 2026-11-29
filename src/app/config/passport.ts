@@ -7,7 +7,7 @@ import {
   VerifyCallback,
 } from "passport-google-oauth20";
 import { Strategy as LocalStrategy } from "passport-local";
-import { Role } from "../modules/user/user.interface";
+import { IsActive, Role } from "../modules/user/user.interface";
 import { User } from "../modules/user/user.model";
 import { envVars } from "./env";
 
@@ -19,26 +19,30 @@ passport.use(
     },
     async (email: string, password: string, done) => {
       try {
-        const isUserExist = await User.findOne({ email });
+        const isUserExist = await User.findOne({
+          email: email.trim().toLowerCase(),
+        });
 
         if (!isUserExist) {
-          return done("User does not exist");
+          return done(null, false, { message: "Invalid email or password" });
         }
 
-        const isGoogleAuthenticated = isUserExist.auths.some(
-          (providerObjects) => providerObjects.provider == "google"
-        );
+        if (
+          isUserExist.isDeleted ||
+          isUserExist.isActive !== IsActive.ACTIVE
+        ) {
+          return done(null, false, { message: "Account is not active" });
+        }
 
-        if (isGoogleAuthenticated && !isUserExist.password) {
+        if (!isUserExist.password) {
           return done(null, false, {
-            message:
-              "You have authenticated through Google. So if you want to login with credentials, then at first login with google and set a password for your Gmail and then you can login with email and password.",
+            message: "This account does not have a password set",
           });
         }
 
         const isPasswordMatched = await bcryptjs.compare(
-          password as string,
-          isUserExist.password as string
+          password,
+          isUserExist.password
         );
 
         if (!isPasswordMatched) {
@@ -68,7 +72,7 @@ passport.use(
       done: VerifyCallback
     ) => {
       try {
-        const email = profile.emails?.[0].value;
+        const email = profile.emails?.[0].value.trim().toLowerCase();
 
         if (!email) {
           return done(null, false, { mesaage: "No email found" });
@@ -90,6 +94,10 @@ passport.use(
               },
             ],
           });
+        }
+
+        if (user.isDeleted || user.isActive !== IsActive.ACTIVE) {
+          return done(null, false, { message: "Account is not active" });
         }
 
         return done(null, user);

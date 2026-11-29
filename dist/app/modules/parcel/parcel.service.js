@@ -21,11 +21,21 @@ const user_model_1 = require("../user/user.model");
 const parcel_constant_1 = require("./parcel.constant");
 const parcel_interface_1 = require("./parcel.interface");
 const parcel_model_1 = require("./parcel.model");
-const createParcelService = (payload) => __awaiter(void 0, void 0, void 0, function* () {
+const createParcelService = (payload, creator) => __awaiter(void 0, void 0, void 0, function* () {
     const { sender } = payload;
+    if (!(creator === null || creator === void 0 ? void 0 : creator.userId) || !creator.role) {
+        throw new AppError_1.AppError(http_status_codes_1.default.UNAUTHORIZED, "Authentication is required");
+    }
+    if (!sender) {
+        throw new AppError_1.AppError(http_status_codes_1.default.BAD_REQUEST, "Parcel sender is required");
+    }
     const isUserExist = yield user_model_1.User.findById(sender);
     if (!isUserExist) {
         throw new AppError_1.AppError(http_status_codes_1.default.CONFLICT, "You are not authorized user to create a parcel!");
+    }
+    if (creator.role === user_interface_1.Role.SENDER &&
+        isUserExist._id.toString() !== String(creator.userId)) {
+        throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, "You can only create parcels for yourself");
     }
     if (isUserExist.role === user_interface_1.Role.DELIVERY_MAN ||
         isUserExist.role === user_interface_1.Role.RECIVER) {
@@ -35,27 +45,27 @@ const createParcelService = (payload) => __awaiter(void 0, void 0, void 0, funct
     return parcel;
 });
 const getAllParcelService = (query, user) => __awaiter(void 0, void 0, void 0, function* () {
+    if (!(user === null || user === void 0 ? void 0 : user.userId) || !user.role) {
+        throw new AppError_1.AppError(http_status_codes_1.default.UNAUTHORIZED, "Authentication is required");
+    }
     const queryBuilder = new QueryBuilder_1.QueryBuilder(parcel_model_1.Parcel.find(), query);
-    // Handle user validation and filter building
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let filterCriteria = {};
     if (user.role === user_interface_1.Role.ADMIN || user.role === user_interface_1.Role.SUPER_ADMIN) {
-        // No additional filter for admin users
         filterCriteria = {};
     }
-    else {
-        const userExist = yield user_model_1.User.findOne({ email: user.email });
-        if (!userExist) {
-            throw new AppError_1.AppError(http_status_codes_1.default.NOT_FOUND, "Invalid User request!");
-        }
-        if (user.role === user_interface_1.Role.SENDER) {
-            filterCriteria = { sender: userExist._id };
-        }
-        else {
-            filterCriteria = { "receiver.email": userExist.email };
-        }
+    else if (user.role === user_interface_1.Role.SENDER) {
+        filterCriteria = { sender: user.userId };
     }
-    // Build the query with common operations
+    else if (user.role === user_interface_1.Role.RECIVER) {
+        filterCriteria = { "receiver.email": user.email };
+    }
+    else if (user.role === user_interface_1.Role.DELIVERY_MAN) {
+        filterCriteria = { deliveryMan: user.userId };
+    }
+    else {
+        throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, "Unauthorized role");
+    }
     const usersQuery = queryBuilder
         .search(parcel_constant_1.parcelSearchableFields)
         .filter(filterCriteria)
@@ -63,11 +73,11 @@ const getAllParcelService = (query, user) => __awaiter(void 0, void 0, void 0, f
         .fields()
         .selectField("-_id")
         .paginate();
-    // Execute query and get meta data
     const [data, meta] = yield Promise.all([
         usersQuery
             .build()
             .populate("sender", "name email phone -_id")
+            .populate("deliveryMan", "name email phone")
             .select("-sender.id -sender._id"),
         queryBuilder.getMeta(),
     ]);
@@ -77,6 +87,7 @@ const getAllParcelService = (query, user) => __awaiter(void 0, void 0, void 0, f
     };
 });
 const updateParcelService = (req) => __awaiter(void 0, void 0, void 0, function* () {
+    var _a;
     const user = req.user;
     // console.log(user);
     const { trkId } = req.params;
@@ -84,16 +95,29 @@ const updateParcelService = (req) => __awaiter(void 0, void 0, void 0, function*
     // Find the parcel
     const parcel = yield parcel_model_1.Parcel.findOne({ trackingId: trkId });
     if (!parcel) {
-        throw new Error("Parcel not found");
+        throw new AppError_1.AppError(http_status_codes_1.default.NOT_FOUND, "Parcel not found");
     }
     // Check authorization
     if (user.role === user_interface_1.Role.SENDER && !parcel.sender.equals(user.userId)) {
-        throw new Error("Unauthorized - You can only update your own parcels");
+        throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, "You can only update your own parcels");
+    }
+    if (user.role === user_interface_1.Role.RECIVER &&
+        parcel.receiver.email.toLowerCase() !== String(user.email).toLowerCase()) {
+        throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, "You can only confirm parcels addressed to your account");
+    }
+    if (user.role === user_interface_1.Role.DELIVERY_MAN &&
+        (!parcel.deliveryMan || !parcel.deliveryMan.equals(user.userId))) {
+        throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, "This parcel is not assigned to you");
+    }
+    if (updateData.deliveryMan !== undefined &&
+        user.role !== user_interface_1.Role.ADMIN &&
+        user.role !== user_interface_1.Role.SUPER_ADMIN) {
+        throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, "Only admins can assign delivery personnel");
     }
     // Initialize update object
     const update = {};
     const statusLog = {
-        status: updateData.status || parcel.currentStatus,
+        status: updateData.currentStatus || parcel.currentStatus,
         updatedBy: user.userId,
         note: updateData.note,
         createdAt: new Date(),
@@ -121,20 +145,52 @@ const updateParcelService = (req) => __awaiter(void 0, void 0, void 0, function*
                 updates.expectedDeliveryDate = updateData.expectedDeliveryDate;
             if (updateData.isBlocked !== undefined)
                 updates.isBlocked = updateData.isBlocked;
-            if (updateData.currentStatus)
+            if (updateData.deliveryMan !== undefined) {
+                if (parcel.currentStatus !== parcel_interface_1.EStatus.REQUESTED &&
+                    parcel.currentStatus !== parcel_interface_1.EStatus.APPROVED) {
+                    throw new AppError_1.AppError(http_status_codes_1.default.BAD_REQUEST, "Delivery personnel can only be assigned before pickup");
+                }
+                if (updateData.deliveryMan === null) {
+                    updates.deliveryMan = null;
+                }
+                else {
+                    const deliveryUser = yield user_model_1.User.findById(updateData.deliveryMan);
+                    if (!deliveryUser ||
+                        deliveryUser.role !== user_interface_1.Role.DELIVERY_MAN ||
+                        deliveryUser.isActive !== "ACTIVE" ||
+                        deliveryUser.isDeleted) {
+                        throw new AppError_1.AppError(http_status_codes_1.default.BAD_REQUEST, "Select an active delivery personnel account");
+                    }
+                    updates.deliveryMan = deliveryUser._id;
+                }
+            }
+            if (updateData.currentStatus) {
+                const allowedTransitions = {
+                    [parcel_interface_1.EStatus.REQUESTED]: [parcel_interface_1.EStatus.APPROVED, parcel_interface_1.EStatus.CANCELLED],
+                    [parcel_interface_1.EStatus.APPROVED]: [parcel_interface_1.EStatus.PICKED, parcel_interface_1.EStatus.CANCELLED],
+                    [parcel_interface_1.EStatus.PICKED]: [parcel_interface_1.EStatus.IN_TRANSIT, parcel_interface_1.EStatus.RETURNED],
+                    [parcel_interface_1.EStatus.IN_TRANSIT]: [parcel_interface_1.EStatus.DELIVERED, parcel_interface_1.EStatus.RETURNED],
+                };
+                if (!((_a = allowedTransitions[parcel.currentStatus]) === null || _a === void 0 ? void 0 : _a.includes(updateData.currentStatus))) {
+                    throw new AppError_1.AppError(http_status_codes_1.default.BAD_REQUEST, `Cannot change parcel status from ${parcel.currentStatus} to ${updateData.currentStatus}`);
+                }
                 updates.currentStatus = updateData.currentStatus;
+                if (updateData.currentStatus === parcel_interface_1.EStatus.DELIVERED) {
+                    updates.actualDeliveryDate = new Date();
+                }
+            }
             // Only set $set if there are updates
             if (Object.keys(updates).length > 0) {
                 update.$set = updates;
             }
-            if (updateData.status) {
+            if (updateData.currentStatus) {
                 update.$push = { statusLog };
             }
             break;
         }
         case user_interface_1.Role.SENDER: {
-            if (!updateData.receiver || !updateData.currentStatus) {
-                throw new Error(`You do not have the authority to update ${Object.keys(updateData)}`);
+            if (!updateData.receiver && !updateData.currentStatus) {
+                throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, `You do not have the authority to update ${Object.keys(updateData)}`);
             }
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const updates = {};
@@ -143,9 +199,15 @@ const updateParcelService = (req) => __awaiter(void 0, void 0, void 0, function*
                     updates[`receiver.${key}`] = value;
                 });
             }
+            if (updateData.receiver && parcel.currentStatus !== parcel_interface_1.EStatus.REQUESTED) {
+                throw new AppError_1.AppError(http_status_codes_1.default.BAD_REQUEST, "Receiver details can only be changed while the parcel is requested");
+            }
+            if (updateData.currentStatus && updateData.currentStatus !== parcel_interface_1.EStatus.CANCELLED) {
+                throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, "Senders can only cancel requested parcels");
+            }
             if (updateData.currentStatus === parcel_interface_1.EStatus.CANCELLED) {
                 if (parcel.currentStatus !== parcel_interface_1.EStatus.REQUESTED) {
-                    throw new Error("You can only cancel requested parcels");
+                    throw new AppError_1.AppError(http_status_codes_1.default.BAD_REQUEST, "You can only cancel requested parcels");
                 }
                 updates.currentStatus = parcel_interface_1.EStatus.CANCELLED;
                 update.$push = {
@@ -165,7 +227,7 @@ const updateParcelService = (req) => __awaiter(void 0, void 0, void 0, function*
         //** DELIVERY_MAN will be able to update only currentStatus to PICKED, IN_TRANSIT and DELIVERED *//
         case user_interface_1.Role.DELIVERY_MAN: {
             if (!updateData.currentStatus) {
-                throw new Error(`You do not have the authority to update ${Object.keys(updateData)}`);
+                throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, `You do not have the authority to update ${Object.keys(updateData)}`);
             }
             const allowedStatuses = [
                 parcel_interface_1.EStatus.PICKED,
@@ -174,7 +236,15 @@ const updateParcelService = (req) => __awaiter(void 0, void 0, void 0, function*
             ];
             if (updateData.currentStatus &&
                 !allowedStatuses.includes(updateData.currentStatus)) {
-                throw new Error(`You can not update this status ${Object.values(updateData)}`);
+                throw new AppError_1.AppError(http_status_codes_1.default.BAD_REQUEST, `You can not update this status ${Object.values(updateData)}`);
+            }
+            const requiredPreviousStatus = {
+                [parcel_interface_1.EStatus.PICKED]: parcel_interface_1.EStatus.APPROVED,
+                [parcel_interface_1.EStatus.IN_TRANSIT]: parcel_interface_1.EStatus.PICKED,
+                [parcel_interface_1.EStatus.DELIVERED]: parcel_interface_1.EStatus.IN_TRANSIT,
+            };
+            if (parcel.currentStatus !== requiredPreviousStatus[updateData.currentStatus]) {
+                throw new AppError_1.AppError(http_status_codes_1.default.BAD_REQUEST, `Parcel must be ${requiredPreviousStatus[updateData.currentStatus]} before it can be ${updateData.currentStatus}`);
             }
             if (updateData.currentStatus) {
                 update.$set = { currentStatus: updateData.currentStatus };
@@ -187,15 +257,15 @@ const updateParcelService = (req) => __awaiter(void 0, void 0, void 0, function*
         }
         case user_interface_1.Role.RECIVER: {
             if (!updateData.currentStatus) {
-                throw new Error(`You do not have the authority to update ${Object.keys(updateData)}`);
+                throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, `You do not have the authority to update ${Object.keys(updateData)}`);
             }
             // Receiver can only update status to DELIVERED
             if (updateData.currentStatus !== parcel_interface_1.EStatus.DELIVERED) {
-                throw new Error(`Receivers can only confirm delivery. Invalid status: ${updateData.currentStatus}`);
+                throw new AppError_1.AppError(http_status_codes_1.default.BAD_REQUEST, `Receivers can only confirm delivery. Invalid status: ${updateData.currentStatus}`);
             }
             // Additional validation - ensure the package is in a valid state for receiver confirmation
             if (parcel.currentStatus !== parcel_interface_1.EStatus.IN_TRANSIT) {
-                throw new Error(`Cannot confirm delivery. Package must be in transit or out for delivery. Current status: ${parcel.currentStatus}`);
+                throw new AppError_1.AppError(http_status_codes_1.default.BAD_REQUEST, `Cannot confirm delivery. Package must be in transit or out for delivery. Current status: ${parcel.currentStatus}`);
             }
             if (updateData.currentStatus === parcel_interface_1.EStatus.DELIVERED) {
                 update.$set = {
@@ -215,13 +285,18 @@ const updateParcelService = (req) => __awaiter(void 0, void 0, void 0, function*
             break;
         }
         default:
-            throw new Error("Unauthorized role");
+            throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, "Unauthorized role");
     }
     // Perform the update
     const updatedParcel = yield parcel_model_1.Parcel.findOneAndUpdate({ trackingId: trkId }, update, { new: true, runValidators: true })
         .populate("sender", "name email phone")
         .populate("statusLog.updatedBy", "name role")
         .lean();
+    if (updatedParcel &&
+        updateData.currentStatus === parcel_interface_1.EStatus.DELIVERED &&
+        parcel.currentStatus !== parcel_interface_1.EStatus.DELIVERED) {
+        yield user_model_1.User.findOneAndUpdate({ email: parcel.receiver.email }, { $addToSet: { deliveryHistory: parcel._id } });
+    }
     return { data: updatedParcel };
 });
 exports.ParcelServices = {

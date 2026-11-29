@@ -11,7 +11,11 @@ export const checkAuth =
   (...authRoles: string[]) =>
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const accessToken = req.cookies.accessToken || req.headers.authorization;
+      const authorization = req.headers.authorization;
+      const accessToken =
+        req.cookies.accessToken ||
+        authorization?.replace(/^Bearer\s+/i, "") ||
+        authorization;
 
       if (!accessToken) {
         throw new AppError(403, "No Token Recieved");
@@ -40,10 +44,15 @@ export const checkAuth =
         throw new AppError(httpStatus.BAD_REQUEST, "User is deleted");
       }
 
-      if (!authRoles.includes(verifiedToken.role)) {
+      if (!authRoles.includes(isUserExist.role)) {
         throw new AppError(403, "You are not permitted to view this route!!!");
       }
-      req.user = verifiedToken;
+      req.user = {
+        ...verifiedToken,
+        userId: isUserExist._id.toString(),
+        email: isUserExist.email,
+        role: isUserExist.role,
+      };
       next();
     } catch (error) {
       // console.log("jwt error", error);

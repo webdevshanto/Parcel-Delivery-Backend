@@ -25,6 +25,8 @@ const userSchema = new mongoose_1.Schema({
         type: String,
         required: true,
         unique: true,
+        lowercase: true,
+        trim: true,
     },
     password: {
         type: String,
@@ -56,6 +58,7 @@ const userSchema = new mongoose_1.Schema({
         type: Boolean,
         default: false,
     },
+    deliveryHistory: [{ type: mongoose_1.Schema.Types.ObjectId, ref: "Parcel" }],
     auths: [authProviderSchema],
 }, {
     versionKey: false,
@@ -66,7 +69,7 @@ const userSchema = new mongoose_1.Schema({
 // Virtual for received parcels
 userSchema.virtual("receivedParcels", {
     ref: "Parcel",
-    localField: "_id",
-    foreignField: "receiver.userId", // Assuming receiver has userId
+    localField: "email",
+    foreignField: "receiver.email",
 });
 exports.User = (0, mongoose_1.model)("User", userSchema);

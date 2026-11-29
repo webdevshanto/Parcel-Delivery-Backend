@@ -1,6 +1,5 @@
 import z from "zod";
 import { IsActive, Role } from "./user.interface";
-import mongoose from "mongoose";
 
 export const createUserZodSchema = z.object({
   name: z
@@ -75,5 +74,4 @@ export const updateUserZodSchema = z.object({
     .string({ error: "Address must be string" })
     .max(200, { message: "Address cannot exceed 200 characters." })
     .optional(),
-  deliveryHistory: z.array(z.instanceof(mongoose.Types.ObjectId)).optional(),
 });

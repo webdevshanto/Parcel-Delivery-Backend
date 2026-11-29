@@ -24,7 +24,6 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AuthServices = void 0;
-/* eslint-disable @typescript-eslint/no-non-null-assertion */
 const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const http_status_codes_1 = __importDefault(require("http-status-codes"));
 const user_model_1 = require("../user/user.model");
@@ -33,9 +32,14 @@ const userTokens_1 = require("../../utils/userTokens");
 const env_1 = require("../../config/env");
 const credentialsLogin = (payload) => __awaiter(void 0, void 0, void 0, function* () {
     const { email, password } = payload;
-    const isUserExist = yield user_model_1.User.findOne({ email });
+    const isUserExist = yield user_model_1.User.findOne({
+        email: email === null || email === void 0 ? void 0 : email.trim().toLowerCase(),
+    });
     if (!isUserExist) {
         throw new AppError_1.AppError(http_status_codes_1.default.BAD_REQUEST, "Email does not exist");
+    }
+    if (!isUserExist.password) {
+        throw new AppError_1.AppError(http_status_codes_1.default.BAD_REQUEST, "This account does not have a password set");
     }
     const isPasswordMatched = yield bcryptjs_1.default.compare(password, isUserExist.password);
     if (!isPasswordMatched) {
@@ -58,12 +62,18 @@ const getNewAccessToken = (refreshToken) => __awaiter(void 0, void 0, void 0, fu
 });
 const resetPassword = (oldPassword, newPassword, decodedToken) => __awaiter(void 0, void 0, void 0, function* () {
     const user = yield user_model_1.User.findById(decodedToken.userId);
+    if (!user) {
+        throw new AppError_1.AppError(http_status_codes_1.default.NOT_FOUND, "User not found");
+    }
+    if (!user.password) {
+        throw new AppError_1.AppError(http_status_codes_1.default.BAD_REQUEST, "This account does not have a password set");
+    }
     const isOldPasswordMatch = yield bcryptjs_1.default.compare(oldPassword, user.password);
     if (!isOldPasswordMatch) {
         throw new AppError_1.AppError(http_status_codes_1.default.UNAUTHORIZED, "Old Password does not match");
     }
     user.password = yield bcryptjs_1.default.hash(newPassword, Number(env_1.envVars.BCRYPT_SALT_ROUND));
-    user.save();
+    yield user.save();
 });
 exports.AuthServices = {
     credentialsLogin,

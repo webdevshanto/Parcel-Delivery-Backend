@@ -40,6 +40,7 @@ export interface IParcel {
   _id: string;
   trackingId: string;
   sender: Types.ObjectId; // User ID
+  deliveryMan?: Types.ObjectId;
   receiver: IReceiverInfo;
   packageDetails: IPackageDetails;
   fee: number;
@@ -48,6 +49,7 @@ export interface IParcel {
   isBlocked: boolean;
   expectedDeliveryDate?: Date;
   actualDeliveryDate?: Date;
+  receiverConfirmationDate?: Date;
   isNew?: boolean;
 }
 

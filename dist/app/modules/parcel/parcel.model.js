@@ -17,7 +17,6 @@ const mongoose_1 = require("mongoose");
 const parcel_interface_1 = require("./parcel.interface");
 const AppError_1 = require("../../errorHelpers/AppError");
 const http_status_codes_1 = __importDefault(require("http-status-codes"));
-const user_model_1 = require("../user/user.model");
 const generateTrackingId_1 = require("../../utils/generateTrackingId");
 const statusLogSchema = new mongoose_1.Schema({
     status: {
@@ -32,11 +31,12 @@ const statusLogSchema = new mongoose_1.Schema({
 const parcelSchema = new mongoose_1.Schema({
     trackingId: { type: String, unique: true },
     sender: { type: mongoose_1.Schema.Types.ObjectId, ref: "User", required: true },
+    deliveryMan: { type: mongoose_1.Schema.Types.ObjectId, ref: "User" },
     receiver: {
         name: { type: String, required: true },
         phone: { type: String, required: true },
         address: { type: String, required: true },
-        email: { type: String, required: true },
+        email: { type: String, required: true, lowercase: true, trim: true },
     },
     packageDetails: {
         type: {
@@ -57,6 +57,7 @@ const parcelSchema = new mongoose_1.Schema({
     isBlocked: { type: Boolean, default: false },
     expectedDeliveryDate: { type: Date },
     actualDeliveryDate: { type: Date },
+    receiverConfirmationDate: { type: Date },
 }, {
     timestamps: true,
 });
@@ -98,17 +99,6 @@ parcelSchema.pre("save", function (next) {
             }
         }
         next();
-    });
-});
-// In Parcel model's post-save hook
-parcelSchema.post("save", function (doc) {
-    return __awaiter(this, void 0, void 0, function* () {
-        // If receiver is a registered user (has userId)
-        if (doc.currentStatus === parcel_interface_1.EStatus.DELIVERED) {
-            yield user_model_1.User.findByIdAndUpdate(doc.receiver.email, {
-                $addToSet: { deliveryHistory: doc._id },
-            });
-        }
     });
 });
 exports.Parcel = (0, mongoose_1.model)("Parcel", parcelSchema);

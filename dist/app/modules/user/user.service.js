@@ -34,17 +34,20 @@ const user_interface_1 = require("./user.interface");
 const user_model_1 = require("./user.model");
 const createUserService = (payload) => __awaiter(void 0, void 0, void 0, function* () {
     const { email, password } = payload, rest = __rest(payload, ["email", "password"]);
-    const isUserExist = yield user_model_1.User.findOne({ email });
+    const normalizedEmail = email === null || email === void 0 ? void 0 : email.trim().toLowerCase();
+    const isUserExist = yield user_model_1.User.findOne({ email: normalizedEmail });
     if (isUserExist) {
         throw new AppError_1.AppError(http_status_codes_1.default.BAD_REQUEST, "User Already Exist");
     }
     const hashedPassword = yield bcryptjs_1.default.hash(password, Number(env_1.envVars.BCRYPT_SALT_ROUND));
     const authProvider = {
         provider: "credentials",
-        providerId: email,
+        providerId: normalizedEmail,
     };
-    const user = yield user_model_1.User.create(Object.assign({ email, password: hashedPassword, auths: [authProvider] }, rest));
-    return user;
+    const user = yield user_model_1.User.create(Object.assign(Object.assign({ password: hashedPassword, auths: [authProvider] }, rest), { email: normalizedEmail }));
+    const safeUser = user.toObject();
+    delete safeUser.password;
+    return safeUser;
 });
 const getAllUsers = (query) => __awaiter(void 0, void 0, void 0, function* () {
     const queryBuilder = new QueryBuilder_1.QueryBuilder(user_model_1.User.find(), query);
@@ -69,20 +72,34 @@ const updateUser = (userId, payload, decodedToken) => __awaiter(void 0, void 0, 
     if (!ifUserExist) {
         throw new AppError_1.AppError(http_status_codes_1.default.NOT_FOUND, "User Not Found");
     }
-    if (payload.role) {
-        if (decodedToken.role === user_interface_1.Role.SENDER ||
-            decodedToken.role === user_interface_1.Role.RECIVER) {
-            throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, "You are not authorized");
-        }
-        if (payload.role === user_interface_1.Role.SUPER_ADMIN && decodedToken.role === user_interface_1.Role.ADMIN) {
-            throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, "You are not authorized");
-        }
+    const isAdmin = decodedToken.role === user_interface_1.Role.ADMIN ||
+        decodedToken.role === user_interface_1.Role.SUPER_ADMIN;
+    const isSuperAdmin = decodedToken.role === user_interface_1.Role.SUPER_ADMIN;
+    const isSelf = String(decodedToken.userId) === String(ifUserExist._id);
+    if (payload.deliveryHistory !== undefined) {
+        throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, "Delivery history is managed automatically");
     }
-    if (payload.isActive || payload.isDeleted || payload.isVerified) {
-        if (decodedToken.role === user_interface_1.Role.SENDER ||
-            decodedToken.role === user_interface_1.Role.RECIVER) {
-            throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, "You are not authorized");
-        }
+    const hasPrivilegedFields = [
+        "role",
+        "isActive",
+        "isDeleted",
+        "isVerified",
+    ].some((field) => payload[field] !== undefined);
+    if (!isAdmin && !isSelf) {
+        throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, "You can only update your own profile");
+    }
+    if (hasPrivilegedFields && !isAdmin) {
+        throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, "You are not authorized to update account permissions");
+    }
+    if (decodedToken.role === user_interface_1.Role.ADMIN &&
+        ifUserExist.role === user_interface_1.Role.SUPER_ADMIN) {
+        throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, "Admins cannot update a Super Admin account");
+    }
+    if (payload.role === user_interface_1.Role.SUPER_ADMIN && !isSuperAdmin) {
+        throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, "Only a Super Admin can assign the Super Admin role");
+    }
+    if (isSelf && hasPrivilegedFields) {
+        throw new AppError_1.AppError(http_status_codes_1.default.FORBIDDEN, "You cannot change your own role or account status");
     }
     if (payload.password) {
         payload.password = yield bcryptjs_1.default.hash(payload.password, env_1.envVars.BCRYPT_SALT_ROUND);
@@ -91,7 +108,12 @@ const updateUser = (userId, payload, decodedToken) => __awaiter(void 0, void 0, 
         new: true,
         runValidators: true,
     });
-    return newUpdatedUser;
+    if (!newUpdatedUser) {
+        throw new AppError_1.AppError(http_status_codes_1.default.NOT_FOUND, "User Not Found");
+    }
+    const safeUser = newUpdatedUser.toObject();
+    delete safeUser.password;
+    return safeUser;
 });
 const getMe = (userId) => __awaiter(void 0, void 0, void 0, function* () {
     const user = yield user_model_1.User.findById(userId).select("-password");
