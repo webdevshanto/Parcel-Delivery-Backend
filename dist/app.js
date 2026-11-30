@@ -8,6 +8,7 @@ const cors_1 = __importDefault(require("cors"));
 const express_1 = __importDefault(require("express"));
 const express_session_1 = __importDefault(require("express-session"));
 const mongoose_1 = __importDefault(require("mongoose"));
+const path_1 = __importDefault(require("path"));
 const passport_1 = __importDefault(require("passport"));
 const env_1 = require("./app/config/env");
 require("./app/config/passport");
@@ -42,12 +43,9 @@ const readinessCheck = (_req, res) => {
 };
 app.get("/ready", readinessCheck);
 app.get("/health", readinessCheck);
+app.use(express_1.default.static(path_1.default.join(__dirname, "../public")));
+app.use("/postman", express_1.default.static(path_1.default.join(__dirname, "../postman")));
 app.use("/api/v1", routes_1.router);
-app.get("/", (req, res) => {
-    res.status(200).json({
-        message: "Welcome to Parcel Delivery System backend",
-    });
-});
 app.use(globalErrorHandler_1.globalErrorHandler);
 app.use(notFound_1.default);
 exports.default = app;

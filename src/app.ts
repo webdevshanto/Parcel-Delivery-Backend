@@ -3,6 +3,7 @@ import cors from "cors";
 import express, { Request, Response } from "express";
 import expressSession from "express-session";
 import mongoose from "mongoose";
+import path from "path";
 import passport from "passport";
 import { envVars } from "./app/config/env";
 import "./app/config/passport";
@@ -48,13 +49,10 @@ const readinessCheck = (_req: Request, res: Response) => {
 app.get("/ready", readinessCheck);
 app.get("/health", readinessCheck);
 
-app.use("/api/v1", router);
+app.use(express.static(path.join(__dirname, "../public")));
+app.use("/postman", express.static(path.join(__dirname, "../postman")));
 
-app.get("/", (req: Request, res: Response) => {
-  res.status(200).json({
-    message: "Welcome to Parcel Delivery System backend",
-  });
-});
+app.use("/api/v1", router);
 
 app.use(globalErrorHandler);
 app.use(notFound);

@@ -249,6 +249,40 @@ test("liveness and readiness report the correct state", async (t) => {
   });
 });
 
+test("root route serves the ParcelFlow API dashboard", async (t) => {
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => closeServer(server));
+
+  const response = await globalThis.fetch(
+    `http://127.0.0.1:${server.address().port}/`
+  );
+  const html = await response.text();
+
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /text\/html/);
+  assert.match(html, /ParcelFlow — API Control Room/);
+  assert.match(html, /API process/);
+  assert.match(html, /\/parcel\/:trackingId/);
+});
+
+test("Postman collection and guide are available from the dashboard", async (t) => {
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => closeServer(server));
+
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const collectionResponse = await globalThis.fetch(
+    `${baseUrl}/postman/Parcel-Delivery-Backend.postman_collection.json`
+  );
+  const guideResponse = await globalThis.fetch(`${baseUrl}/postman/README.md`);
+
+  assert.equal(collectionResponse.status, 200);
+  assert.equal(guideResponse.status, 200);
+  assert.match(collectionResponse.headers.get("content-type"), /application\/json/);
+  assert.match(await guideResponse.text(), /Postman/);
+});
+
 test("Zod schemas preserve user and parcel validation", () => {
   const invalidUser = createUserZodSchema.safeParse({
     name: 12,

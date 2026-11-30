@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f4ee">
+    <meta name="description" content="ParcelFlow API control room — monitor your parcel delivery backend and explore its endpoints.">
+    <title>ParcelFlow — API Control Room</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #17241f;
+        --muted: #78827b;
+        --paper: #f5f4ee;
+        --white: #fffefa;
+        --line: #e6e7dd;
+        --green: #c9ef74;
+        --green-dark: #41642d;
+        --orange: #ee7950;
+        --night: #1d2b25;
+        --shadow: 0 24px 70px rgba(30, 45, 37, .1);
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background:
+          radial-gradient(ellipse at 86% 12%, rgba(201, 239, 116, .14), transparent 24rem),
+          var(--paper);
+      }
+
+      a { color: inherit; text-decoration: none; }
+      button { font: inherit; }
+      .shell { width: min(1192px, calc(100% - 64px)); margin-inline: auto; }
+      .topbar {
+        height: 82px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid rgba(37, 54, 45, .09);
+      }
+      .brand { display: inline-flex; align-items: center; gap: 11px; font-size: 17px; font-weight: 760; letter-spacing: -.7px; }
+      .brand-mark {
+        width: 35px; height: 35px; display: grid; place-items: center;
+        color: var(--ink); background: var(--green); border-radius: 12px;
+        box-shadow: inset 0 0 0 1px rgba(35, 57, 34, .08);
+      }
+      .brand-mark svg { width: 20px; height: 20px; }
+      .nav { display: flex; align-items: center; gap: 31px; color: #647068; font-size: 13px; font-weight: 590; }
+      .nav a:hover { color: var(--ink); }
+      .nav-cta { padding: 11px 16px; border: 1px solid #dfe2d7; border-radius: 10px; color: var(--ink) !important; background: rgba(255,255,255,.55); }
+      .nav-postman { display: inline-flex; align-items: center; gap: 6px; color: #68766d; }
+
+      .hero { display: grid; grid-template-columns: 1.03fr .97fr; gap: 56px; align-items: center; padding: 72px 0 67px; }
+      .eyebrow { display: inline-flex; align-items: center; gap: 9px; color: #62735d; font-size: 11px; font-weight: 760; letter-spacing: 1.55px; text-transform: uppercase; }
+      .eyebrow-mark { width: 8px; height: 8px; border-radius: 3px; background: var(--orange); transform: rotate(45deg); }
+      .location-chip { display: inline-flex; align-items: center; gap: 7px; margin-left: 9px; padding: 5px 8px; border: 1px solid #e4e8dd; border-radius: 7px; color: #788276; background: rgba(255,255,255,.45); font-size: 9px; letter-spacing: .45px; }
+      .location-chip svg { width: 12px; height: 12px; color: #8ca65f; }
+      h1 { max-width: 590px; margin: 22px 0 19px; font-size: clamp(45px, 5.3vw, 70px); line-height: .99; letter-spacing: -5.2px; font-weight: 720; }
+      h1 span { color: #72854e; }
+      .hero-copy { max-width: 490px; margin: 0; color: #69756e; font-size: 16px; line-height: 1.75; }
+      .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+      .button { min-height: 47px; display: inline-flex; justify-content: center; align-items: center; gap: 10px; padding: 0 18px; border: 1px solid transparent; border-radius: 11px; font-size: 13px; font-weight: 720; cursor: pointer; transition: transform .18s ease, box-shadow .18s ease, background .18s ease; }
+      .button:hover { transform: translateY(-2px); }
+      .button-primary { background: var(--night); color: white; box-shadow: 0 9px 22px rgba(28, 44, 35, .15); }
+      .button-primary:hover { background: #293c32; box-shadow: 0 12px 25px rgba(28, 44, 35, .2); }
+      .button-secondary { border-color: #dfe2d8; background: rgba(255,255,255,.62); }
+      .button svg { width: 16px; height: 16px; }
+      .hero-note { display: flex; align-items: center; gap: 10px; margin-top: 25px; color: #879087; font-size: 11px; }
+      .avatar-stack { display: flex; padding-left: 4px; }
+      .avatar { width: 22px; height: 22px; display: grid; place-items: center; margin-left: -4px; border: 2px solid var(--paper); border-radius: 50%; color: #385139; background: #dbe8c7; font-size: 8px; font-weight: 800; }
+      .avatar:nth-child(2) { color: #704b32; background: #f5d6b3; }
+      .avatar:nth-child(3) { color: #694444; background: #f0c4bd; }
+      .hero-note strong { color: #56645a; font-weight: 700; }
+
+      .visual { position: relative; min-height: 403px; display: grid; place-items: center; }
+      .visual-grid {
+        position: absolute; inset: 14px 0 12px 20px; overflow: hidden; border: 1px solid #e8e9de;
+        border-radius: 26px; background-color: rgba(255,255,255,.33);
+        background-image: linear-gradient(rgba(99, 120, 94, .055) 1px, transparent 1px), linear-gradient(90deg, rgba(99, 120, 94, .055) 1px, transparent 1px);
+        background-size: 25px 25px;
+      }
+      .orbit { position: absolute; width: 320px; height: 320px; border: 1px dashed rgba(102, 128, 83, .32); border-radius: 50%; }
+      .orbit::before, .orbit::after { position: absolute; content: ""; border: 1px solid rgba(102, 128, 83, .16); border-radius: 50%; }
+      .orbit::before { inset: 27px; }
+      .orbit::after { inset: 57px; }
+      .orbit-dot { position: absolute; z-index: 1; width: 11px; height: 11px; border: 3px solid var(--paper); border-radius: 50%; background: var(--orange); box-shadow: 0 0 0 1px rgba(238,121,80,.35); }
+      .orbit-dot.one { top: 21px; left: 91px; }
+      .orbit-dot.two { right: 33px; bottom: 86px; background: #a6cf5c; }
+      .orbit-dot.three { left: 65px; bottom: 58px; width: 8px; height: 8px; background: #83977c; }
+      .parcel-card {
+        position: relative; z-index: 2; width: min(355px, calc(100% - 45px)); padding: 22px;
+        border: 1px solid rgba(255,255,255,.86); border-radius: 19px; background: rgba(255,254,250,.94);
+        box-shadow: var(--shadow); transform: rotate(-2deg);
+      }
+      .parcel-top { display: flex; align-items: flex-start; justify-content: space-between; }
+      .parcel-label { color: #839087; font-size: 10px; font-weight: 690; letter-spacing: 1.1px; text-transform: uppercase; }
+      .track-code { margin-top: 6px; font-size: 15px; font-weight: 760; letter-spacing: -.4px; }
+      .parcel-icon { width: 39px; height: 39px; display: grid; place-items: center; border-radius: 13px; background: #edf4dd; color: #587740; }
+      .parcel-icon svg { width: 20px; height: 20px; }
+      .route-line { position: relative; display: flex; justify-content: space-between; margin: 28px 11px 22px; }
+      .route-line::before { position: absolute; top: 6px; right: 10px; left: 10px; height: 2px; content: ""; background: linear-gradient(90deg, #a4ca65 0 62%, #e8eadd 62%); }
+      .route-stop { position: relative; z-index: 1; width: 13px; height: 13px; border: 3px solid var(--white); border-radius: 50%; background: #a4ca65; box-shadow: 0 0 0 1px #b7ce91; }
+      .route-stop:last-child { background: #e6e8df; box-shadow: 0 0 0 1px #dce0d4; }
+      .route-cities { display: flex; justify-content: space-between; color: #647067; font-size: 10px; font-weight: 620; }
+      .parcel-divider { height: 1px; margin: 18px 0; background: #eceee6; }
+      .delivery-state { display: flex; align-items: center; justify-content: space-between; }
+      .state-copy { display: flex; align-items: center; gap: 9px; color: #3c573b; font-size: 11px; font-weight: 730; }
+      .state-pulse { position: relative; width: 8px; height: 8px; border-radius: 50%; background: #81b855; }
+      .state-pulse::after { position: absolute; inset: -4px; border: 1px solid #a6cf82; border-radius: 50%; content: ""; animation: pulse 2s infinite; }
+      .delivery-time { color: #9aa198; font-size: 10px; }
+      .float-tag { position: absolute; z-index: 3; display: flex; align-items: center; gap: 9px; padding: 11px 13px; border: 1px solid #edf0e7; border-radius: 12px; background: var(--white); box-shadow: 0 12px 35px rgba(34, 48, 39, .1); font-size: 10px; font-weight: 700; }
+      .float-tag svg { width: 15px; height: 15px; color: #6b8d4a; }
+      .tag-top { top: 45px; right: -2px; transform: rotate(3deg); }
+      .tag-bottom { bottom: 39px; left: 1px; transform: rotate(-3deg); }
+
+      .status-strip { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1px; overflow: hidden; border: 1px solid #e5e8df; border-radius: 16px; background: #e5e8df; box-shadow: 0 8px 24px rgba(39, 53, 44, .035); }
+      .status-item { min-height: 81px; display: flex; align-items: center; gap: 13px; padding: 18px 22px; background: var(--white); }
+      .status-symbol { width: 37px; height: 37px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 12px; color: #64834b; background: #f0f5e8; }
+      .status-symbol svg { width: 18px; height: 18px; }
+      .status-text { min-width: 0; }
+      .status-title { color: #7c867d; font-size: 10px; font-weight: 690; letter-spacing: .55px; text-transform: uppercase; }
+      .status-value { display: flex; align-items: center; gap: 7px; margin-top: 5px; font-size: 12px; font-weight: 740; }
+      .status-value small { color: #9aa198; font-size: 10px; font-weight: 500; }
+      .status-led { width: 7px; height: 7px; border-radius: 50%; background: #c5c9c1; }
+      .status-led.up { background: #78b44f; box-shadow: 0 0 0 3px #edf5e6; }
+      .status-led.down { background: #de755c; box-shadow: 0 0 0 3px #fff0eb; }
+      .status-endpoint { margin-top: 4px; color: #a0a69e; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9px; }
+      .health-refresh { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 7px 9px; border: 1px solid #e5e9df; border-radius: 8px; color: #65756a; background: #fffefa; font-size: 10px; font-weight: 680; cursor: pointer; transition: background .16s ease, transform .16s ease; }
+      .health-refresh:hover { transform: translateY(-1px); background: #f3f7ed; }
+      .health-refresh:disabled { cursor: wait; opacity: .65; }
+      .health-refresh svg { width: 13px; height: 13px; }
+
+      .section { padding: 92px 0 0; }
+      .section-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-bottom: 25px; }
+      .section-kicker { color: #839077; font-size: 10px; font-weight: 760; letter-spacing: 1.45px; text-transform: uppercase; }
+      h2 { margin: 9px 0 0; font-size: clamp(26px, 3vw, 36px); letter-spacing: -1.7px; line-height: 1.1; }
+      .section-description { max-width: 370px; margin: 0 0 2px; color: #7b857d; font-size: 12px; line-height: 1.7; }
+      .base-path { display: inline-flex; align-items: center; gap: 8px; margin-top: 13px; padding: 6px 9px; border: 1px solid #e5e8df; border-radius: 8px; color: #879087; background: rgba(255,255,255,.55); font-size: 9px; font-weight: 680; letter-spacing: .65px; text-transform: uppercase; }
+      .base-path code { color: #536b43; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; font-weight: 750; letter-spacing: 0; text-transform: none; }
+      .endpoint-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+      .endpoint-card { min-height: 151px; padding: 18px; border: 1px solid #e7e9e0; border-radius: 15px; background: rgba(255,254,250,.76); transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+      .endpoint-card:hover { transform: translateY(-3px); border-color: #d2ddbf; box-shadow: 0 14px 32px rgba(38, 54, 43, .06); }
+      .method { display: inline-flex; padding: 5px 8px; border-radius: 6px; color: #537643; background: #edf4e5; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9px; font-weight: 800; letter-spacing: .55px; }
+      .method.post { color: #a45b3a; background: #fff0e8; }
+      .method.patch { color: #6f65a4; background: #f0edfb; }
+      .endpoint-path { margin-top: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 720; letter-spacing: -.3px; }
+      .endpoint-caption { margin-top: 6px; color: #89928a; font-size: 10px; line-height: 1.5; }
+
+      .bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; padding-bottom: 76px; }
+      .info-card { position: relative; overflow: hidden; min-height: 214px; padding: 25px; border: 1px solid #e5e8de; border-radius: 18px; background: rgba(255,254,250,.8); }
+      .info-card.dark { border-color: var(--night); color: white; background: var(--night); }
+      .info-card.dark::after { position: absolute; right: -56px; bottom: -132px; width: 250px; height: 250px; border: 1px solid rgba(201,239,116,.2); border-radius: 50%; box-shadow: 0 0 0 28px rgba(201,239,116,.035), 0 0 0 58px rgba(201,239,116,.025); content: ""; }
+      .info-top { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: flex-start; }
+      .info-title { font-size: 15px; font-weight: 750; letter-spacing: -.4px; }
+      .info-copy { max-width: 360px; margin: 9px 0 19px; color: #8d9990; font-size: 11px; line-height: 1.65; }
+      .dark .info-copy { color: #b4c0b5; }
+      .code-row { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; border: 1px solid #35443b; border-radius: 10px; background: #23332a; }
+      .code-row code { overflow: hidden; color: #d6e5c4; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+      .copy-button { flex: 0 0 auto; padding: 5px 8px; border: 1px solid #526052; border-radius: 6px; color: #e5eddb; background: transparent; font-size: 9px; font-weight: 680; cursor: pointer; }
+      .copy-button:hover { background: #34463a; }
+      .quick-links { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+      .quick-link { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid #46554a; border-radius: 8px; color: #dce8d4; background: rgba(255,255,255,.035); font-size: 9px; font-weight: 690; transition: background .16s ease, border-color .16s ease; }
+      .quick-link:hover { border-color: #708262; background: rgba(255,255,255,.09); }
+      .quick-link svg { width: 12px; height: 12px; }
+      .flow { display: grid; gap: 13px; margin-top: 20px; }
+      .flow-step { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 10px; color: #6e7b70; font-size: 10px; }
+      .step-number { width: 23px; height: 23px; display: grid; place-items: center; border-radius: 8px; color: #587242; background: #eff4e8; font-size: 9px; font-weight: 800; }
+      .flow-step strong { color: #354139; font-size: 10px; font-weight: 700; }
+      .step-arrow { color: #a3aaa1; font-size: 13px; }
+      footer { min-height: 64px; display: flex; justify-content: space-between; align-items: center; gap: 18px; border-top: 1px solid #e5e7de; color: #929990; font-size: 10px; }
+      .footer-links { display: flex; gap: 17px; }
+      .footer-links a:hover { color: var(--ink); }
+      .toast { position: fixed; right: 24px; bottom: 22px; z-index: 5; padding: 12px 16px; border: 1px solid #dfe8d3; border-radius: 11px; color: #36502f; background: #f7ffec; box-shadow: var(--shadow); font-size: 12px; opacity: 0; pointer-events: none; transform: translateY(8px); transition: .2s ease; }
+      .toast.show { opacity: 1; transform: translateY(0); }
+      @keyframes pulse { 0% { transform: scale(.7); opacity: .8; } 100% { transform: scale(1.7); opacity: 0; } }
+
+      @media (max-width: 900px) {
+        .hero { gap: 24px; padding: 58px 0 65px; }
+        h1 { letter-spacing: -3.8px; }
+        .visual { min-height: 350px; }
+        .orbit { width: 275px; height: 275px; }
+        .endpoint-grid { grid-template-columns: repeat(2, 1fr); }
+      }
+      @media (max-width: 640px) {
+        .shell { width: min(100% - 36px, 480px); }
+        .topbar { height: 68px; }
+        .nav { gap: 10px; }
+        .nav a:not(.nav-cta) { display: none; }
+        .nav-cta { padding: 9px 12px; font-size: 11px; }
+        .hero { grid-template-columns: 1fr; gap: 22px; padding: 54px 0 36px; }
+        .location-chip { margin-left: 0; }
+        h1 { max-width: 430px; margin-top: 19px; font-size: clamp(47px, 13vw, 63px); letter-spacing: -3.9px; }
+        .hero-copy { font-size: 14px; }
+        .visual { min-height: 340px; margin: 0 -7px; }
+        .visual-grid { inset: 12px 3px; }
+        .tag-top { right: 4px; }
+        .tag-bottom { left: 4px; }
+        .status-strip { grid-template-columns: 1fr; }
+        .status-item { min-height: 69px; padding: 13px 16px; }
+        .status-symbol { width: 34px; height: 34px; }
+        .health-refresh { padding: 6px 8px; }
+        .section { padding-top: 65px; }
+        .section-heading { display: block; }
+        .section-description { margin-top: 12px; }
+        .endpoint-grid { gap: 9px; }
+        .endpoint-card { min-height: 139px; padding: 14px; }
+        .endpoint-path { font-size: 10px; }
+        .endpoint-caption { font-size: 9px; }
+        .bottom-grid { grid-template-columns: 1fr; padding-bottom: 54px; }
+        .info-card { min-height: auto; padding: 21px; }
+        footer { align-items: flex-start; flex-direction: column; justify-content: center; padding: 16px 0; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="shell topbar">
+      <a class="brand" href="/" aria-label="ParcelFlow home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="m3.8 7.3 8.2-4 8.2 4v9.4l-8.2 4-8.2-4V7.3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m4.2 7.5 7.8 4 7.8-4M12 11.7v8.5M8 5.3l8.2 4.1" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        </span>
+        <span>parcel<span style="font-weight:500">flow</span></span>
+      </a>
+      <nav class="nav" aria-label="Main navigation">
+        <a href="#endpoints">API routes</a>
+        <a href="#quickstart">Quick start</a>
+        <a class="nav-postman" href="/postman/README.md">Postman guide <span aria-hidden="true">↗</span></a>
+        <a class="nav-cta" href="#endpoints">Explore API <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="shell hero" aria-labelledby="hero-title">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-mark"></span> Parcel delivery · developer control room</div>
+          <div class="location-chip"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13 6.7c0 3.3-5 7-5 7s-5-3.7-5-7a5 5 0 1 1 10 0Z" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="6.5" r="1.6" stroke="currentColor" stroke-width="1.4"/></svg>MADE FOR BANGLADESH DELIVERY</div>
+          <h1 id="hero-title">A better route<br>from <span>here to there.</span></h1>
+          <p class="hero-copy">The control room for your delivery API. Follow every parcel, keep your services in sync, and get a clear view of what is running.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#endpoints">Explore the API <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+            <a class="button button-secondary" href="#quickstart">Get started <span aria-hidden="true">↗</span></a>
+          </div>
+          <div class="hero-note">
+            <span class="avatar-stack" aria-hidden="true"><span class="avatar">S</span><span class="avatar">D</span><span class="avatar">R</span></span>
+            <span>Sender to doorstep, <strong>one connected journey.</strong></span>
+          </div>
+        </div>
+
+        <div class="visual" aria-label="Illustration of a parcel moving from Dhaka to Chattogram">
+          <div class="visual-grid"></div>
+          <div class="orbit"><span class="orbit-dot one"></span><span class="orbit-dot two"></span><span class="orbit-dot three"></span></div>
+          <div class="float-tag tag-top"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m4 10 4 4 8-8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Every handoff, tracked</div>
+          <div class="parcel-card">
+            <div class="parcel-top">
+              <div><div class="parcel-label">Live shipment</div><div class="track-code">TRK–24BD–0815</div></div>
+              <div class="parcel-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m4 8 8-4 8 4v9l-8 4-8-4V8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m4.4 8.2 7.6 3.9 7.6-3.9M12 12v8.5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
+            </div>
+            <div class="route-line" aria-hidden="true"><span class="route-stop"></span><span class="route-stop"></span><span class="route-stop"></span></div>
+            <div class="route-cities"><span>Dhaka</span><span>On the way</span><span>Chattogram</span></div>
+            <div class="parcel-divider"></div>
+            <div class="delivery-state"><span class="state-copy"><span class="state-pulse"></span>In transit</span><span class="delivery-time">Updated just now</span></div>
+          </div>
+          <div class="float-tag tag-bottom"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 10h14M10 3v14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>One API. Every mile.</div>
+        </div>
+      </section>
+
+      <section class="shell status-strip" aria-label="Service health">
+        <div class="status-item">
+          <span class="status-symbol"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5 3.5 5v4.1c0 4 2.8 6.8 6.5 8.4 3.7-1.6 6.5-4.4 6.5-8.4V5L10 2.5Z" stroke="currentColor" stroke-width="1.5"/><path d="m7.2 9.8 1.8 1.8 3.8-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span class="status-text"><span class="status-title">API process</span><span class="status-value"><i id="live-led" class="status-led"></i><span id="live-status">Checking…</span></span><span class="status-endpoint">GET /live</span></span>
+        </div>
+        <div class="status-item">
+          <span class="status-symbol"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><ellipse cx="10" cy="5" rx="6.5" ry="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M3.5 5v5c0 1.4 2.9 2.5 6.5 2.5s6.5-1.1 6.5-2.5V5M3.5 10v5c0 1.4 2.9 2.5 6.5 2.5s6.5-1.1 6.5-2.5v-5" stroke="currentColor" stroke-width="1.5"/></svg></span>
+          <span class="status-text"><span class="status-title">Database readiness</span><span class="status-value"><i id="db-led" class="status-led"></i><span id="db-status">Checking…</span></span><span class="status-endpoint">GET /ready</span></span>
+        </div>
+        <div class="status-item">
+          <span class="status-symbol"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 5h12M4 10h8M4 15h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="15" cy="13.5" r="2.5" stroke="currentColor" stroke-width="1.5"/></svg></span>
+          <span class="status-text"><span class="status-title">API version</span><span class="status-value">v1 <small>REST endpoints</small></span></span>
+          <button class="health-refresh" id="health-refresh" type="button" aria-label="Recheck API and database health"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13 7a5 5 0 0 0-8.8-2L3 6m0 0V3m0 3h3m-3 2a5 5 0 0 0 8.8 2L13 10m0 0v3m0-3h-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Recheck</button>
+        </div>
+      </section>
+
+      <section class="shell section" id="endpoints">
+        <div class="section-heading">
+          <div><div class="section-kicker">Built for the whole journey</div><h2>One API. Every handoff.</h2></div>
+          <p class="section-description">A clear set of endpoints for the people and parcels that keep your delivery network moving.</p>
+        </div>
+        <div class="base-path">Base path <code>/api/v1</code></div>
+        <div class="endpoint-grid">
+          <article class="endpoint-card"><span class="method post">POST</span><div class="endpoint-path">/user/register</div><div class="endpoint-caption">Create a sender or team account</div></article>
+          <article class="endpoint-card"><span class="method post">POST</span><div class="endpoint-path">/auth/login</div><div class="endpoint-caption">Sign in and get your access token</div></article>
+          <article class="endpoint-card"><span class="method post">POST</span><div class="endpoint-path">/parcel/create</div><div class="endpoint-caption">Create a shipment and tracking ID</div></article>
+          <article class="endpoint-card"><span class="method">GET</span><div class="endpoint-path">/parcel</div><div class="endpoint-caption">List parcels visible to your role</div></article>
+          <article class="endpoint-card"><span class="method patch">PATCH</span><div class="endpoint-path">/parcel/:trackingId</div><div class="endpoint-caption">Assign, update or confirm delivery</div></article>
+          <article class="endpoint-card"><span class="method">GET</span><div class="endpoint-path">/user/me</div><div class="endpoint-caption">Read the signed-in user profile</div></article>
+          <article class="endpoint-card"><span class="method">GET</span><div class="endpoint-path">/ready</div><div class="endpoint-caption">Check API and database readiness</div></article>
+          <article class="endpoint-card"><span class="method">GET</span><div class="endpoint-path">/live</div><div class="endpoint-caption">Check that the process is responding</div></article>
+        </div>
+      </section>
+
+      <section class="shell section" id="quickstart">
+        <div class="section-heading">
+          <div><div class="section-kicker">Ready when you are</div><h2>From zero to first request.</h2></div>
+        </div>
+        <div class="bottom-grid">
+          <div class="info-card dark">
+            <div class="info-top"><div><div class="info-title">Start the local server</div><p class="info-copy">Make sure MongoDB is running and your local <code>.env</code> points to a test database.</p></div></div>
+            <div class="code-row"><code id="start-command">pnpm dev</code><button class="copy-button" id="copy-command" type="button">Copy</button></div>
+            <div class="quick-links">
+              <a class="quick-link" href="/postman/Parcel-Delivery-Backend.postman_collection.json" download><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.5v7m0 0 2.5-2.5M8 9.5 5.5 7M3 10.5v2A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5v-2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Download Postman collection</a>
+              <a class="quick-link" href="/postman/README.md">Setup guide <span aria-hidden="true">↗</span></a>
+            </div>
+          </div>
+          <div class="info-card">
+            <div class="info-title">A route with a clear path</div>
+            <p class="info-copy">Create a parcel, assign a delivery person, and follow each status change until it reaches its receiver.</p>
+            <div class="flow" aria-label="Parcel workflow">
+              <div class="flow-step"><span class="step-number">01</span><strong>Sender creates a parcel</strong><span class="step-arrow">→</span></div>
+              <div class="flow-step"><span class="step-number">02</span><strong>Admin approves &amp; assigns</strong><span class="step-arrow">→</span></div>
+              <div class="flow-step"><span class="step-number">03</span><strong>Delivery, confirmed</strong><span class="step-arrow">✓</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="shell">
+      <span>ParcelFlow API <span aria-hidden="true">·</span> Built for the journey.</span>
+      <nav class="footer-links" aria-label="Footer navigation"><a href="/live">Liveness</a><a href="/ready">Readiness</a><a href="#endpoints">Endpoints</a></nav>
+    </footer>
+    <div class="toast" id="toast" role="status" aria-live="polite">Command copied</div>
+
+    <script>
+      const setHealth = (id, up, label) => {
+        const led = document.getElementById(id.replace("status", "led"));
+        const value = document.getElementById(id);
+        value.textContent = label;
+        led.classList.toggle("up", up);
+        led.classList.toggle("down", !up);
+      };
+
+      const refreshHealth = async () => {
+        const refreshButton = document.getElementById("health-refresh");
+        refreshButton.disabled = true;
+        try {
+        const [liveResponse, readyResponse] = await Promise.all([
+          fetch("/live"),
+          fetch("/ready"),
+        ]);
+        const live = liveResponse.ok ? await liveResponse.json() : {};
+        const ready = await readyResponse.json();
+        setHealth("live-status", live.status === "alive", live.status === "alive" ? "Online" : "Unavailable");
+        const databaseReady = readyResponse.ok && ready.database === "connected";
+        setHealth("db-status", databaseReady, databaseReady ? "Connected" : "Unavailable");
+        } catch {
+        setHealth("live-status", false, "Unavailable");
+        setHealth("db-status", false, "Unavailable");
+        } finally {
+        refreshButton.disabled = false;
+        }
+      };
+      document.getElementById("health-refresh").addEventListener("click", refreshHealth);
+      refreshHealth();
+
+      const copyButton = document.getElementById("copy-command");
+      const toast = document.getElementById("toast");
+      let toastTimer;
+      copyButton.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(document.getElementById("start-command").textContent);
+          toast.textContent = "Command copied";
+          copyButton.textContent = "Copied";
+        } catch {
+          toast.textContent = "Run: pnpm dev";
+        }
+        toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.remove("show");
+          copyButton.textContent = "Copy";
+        }, 1900);
+      });
+    </script>
+  </body>
+</html>
